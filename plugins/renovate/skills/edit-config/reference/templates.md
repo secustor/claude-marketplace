@@ -76,8 +76,8 @@ Example, the current version with exactly one `v`:
   `separateMultipleMinor`, `sourceDirectory`
 
 Not every field has a value in every place. `simulate` compiles
-only `overrideDepName` and `overridePackageName`. Call other template output
-unproven until a PR exists.
+only `overrideDepName`, `overridePackageName` and `sourceUrl`. Call other
+template output unproven until a PR exists.
 
 ## Helpers
 
