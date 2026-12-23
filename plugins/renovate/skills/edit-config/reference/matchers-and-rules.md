@@ -564,8 +564,9 @@ lock files and artifacts, `postUpgradeTasks`, `bumpVersions`, commit.
   - The tasks run only when the branch already changes a package file or an
     artifact.
   - Self-hosted only: each command must match the global `allowedCommands`. The
-    patterns are plain regexes without `/` around them. The Mend-hosted app does
-    not allow arbitrary commands.
+    patterns are plain regexes without `/` around them. On the
+    Mend-hosted app the user cannot set this in the repo: free plans run no
+    arbitrary commands, paid plans allow them in the Mend settings.
 
   Example for `.yarnrc.yml` after a Yarn update, with
   `allowedCommands: ["^echo commit yarnrc$"]` in the global config:

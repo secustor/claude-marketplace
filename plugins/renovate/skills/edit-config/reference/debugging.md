@@ -396,7 +396,8 @@ the fix.
 - **Network.** `concurrentRequestLimit` and `maxRequestsPerSecond` in `hostRules`
   reduce bursts. A 504 is the timeout of the gateway. For a private CA set
   `NODE_EXTRA_CA_CERTS` for Node and `GIT_SSL_CAINFO` for git; users report that
-  `SSL_CERT_FILE` does not work for git. Do not mount over `/etc/ssl/certs`.
+  `SSL_CERT_FILE` does not work for git. Do not mount
+  over `/etc/ssl/certs`: that hides the public CAs in the image.
 - **Tool installs.** `Using containerbase dynamic installs` or `No node
   constraint found - using latest` is a tool download, not a changelog or a
   dependency. Air-gapped: the full image and `binarySource: "global"`;
