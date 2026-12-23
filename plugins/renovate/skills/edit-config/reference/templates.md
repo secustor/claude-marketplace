@@ -75,8 +75,9 @@ Example, the current version with exactly one `v`:
   `semanticCommitType`, `separateMajorMinor`, `separateMinorPatch`,
   `separateMultipleMinor`, `sourceDirectory`
 
-Not every field has a value in every place. `simulate` does not render
-templates, so call the final text unproven until a PR exists.
+Not every field has a value in every place. `simulate` compiles
+only `overrideDepName` and `overridePackageName`. Call other template output
+unproven until a PR exists.
 
 ## Helpers
 

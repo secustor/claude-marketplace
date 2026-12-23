@@ -23,16 +23,16 @@ branch and is filtered out of "Detected dependencies". A manager that returns
 | `ignored`, `disabled`, `internal-package`             | set at lookup: `ignoreDeps`, a rule with `enabled: false` (rcd labels the same outcome `package-rules`), a workspace package |
 
 The full list is `lib/types/skip-reason.ts`. Recipes: rcd `extract_deps` with
-the file name and contents for one file (built-in managers only; a
-`customType: regex` manager is not supported there -- run its `matchStrings`
-in node against the file instead); `--dry-run=extract` on a throwaway clone for
+the file name and contents for one file (add the `runId` for the config's custom
+managers and path options); `--dry-run=extract` on a throwaway clone for
 the whole repository (`validation.md`, "Whole-repo extraction");
 `gh issue view <dashboard> --json body` to read the dashboard as Renovate wrote
 it.
 
 ## A dependency never gets a PR
 
-Run `extract_deps` on the real file before looking at rules. Then say which
+Run `extract_deps` on the real file, with the `runId`, before looking at rules.
+`claims` and `fileSelection` say why a manager does not run. Then say which
 stage fails.
 
 1. **No manager reads the file.**
@@ -54,16 +54,15 @@ stage fails.
 4. **The row is clean.** `simulate` it. If no rule blocks it, suspect the
    lookup, which rcd does not run: ask for the debug log.
 
-Limits of `extract_deps` (rcd at 45.44):
+Limits of `extract_deps`:
 
-- `unsupported-manager`: call the cause unverified and do not infer from the
-  empty result.
-- `pnpm-workspace.yaml` and `.yarnrc.yml` always give `no-deps`, although
-  Renovate reads catalogs and, for pnpm, overrides.
-- Every manager that claims a file is listed, but Renovate can discard one.
+- `unsupported-manager`: the manager cannot run here. Call the cause unverified
+  and do not infer from the empty result.
+- It shows extraction only, not the lookup or the write-back.
+- A section with `supersededBy` lists rows that Renovate drops for this file.
   poetry replaces pep621 for the same `pyproject.toml`; if pep621 has its own
-  lock file, pep621 stays and poetry is discarded. bun and deno replace npm the
-  same way. A rule on the discarded manager matches nothing in that file.
+  lock file, pep621 stays and poetry is discarded. bun and deno can replace npm
+  the same way. A rule on the discarded manager matches nothing in that file.
 
 ## A PR shows no release notes
 
@@ -265,12 +264,8 @@ run and a stale preset there is not a cache problem.
 - `simulate` evaluates `matchJsonata`, but `readFields` is always `[]`: a field
   you left out gives a plain `no-match`, not `no-input`. Set every field the
   expression reads and run one control dependency that must match.
-- `simulate` at 45.44 applies the rules once and matches them against the
-  initial input. It reports the value of an update-type block where Renovate
-  keeps the value of a matching rule, and it misses values that an earlier rule
-  set (`matchers-and-rules.md`, Merge order 5).
-- `extract_deps` finds which **built-in** managers claim a file and cannot run
-  a `customType: regex` manager.
+- `extract_deps` without a `runId` uses the default file patterns: the config's
+  custom managers and path options do not apply.
 - Option semantics come from `get_option_docs`, not from a shallow read of
   `renovate-schema.json` (top-level `properties` hides `$ref`'d definitions).
 

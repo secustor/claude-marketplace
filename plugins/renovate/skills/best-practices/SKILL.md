@@ -42,9 +42,7 @@ No MCP: `npx -y @renovate-config-debugger/cli digest|validate|provenance|docs`.
    X", not "redundant". Renovate applies the rules, then the update-type
    block, then the rules again: a matching rule's `automerge: true` beats a
    preset's `major: { automerge: false }`, so that rule **does** automerge
-   majors. rcd at 45.44 reports the block value in this case, which is wrong;
-   when `simulate` lists a key under `flattened.merged` that a matched rule
-   also sets, trust the rule. `get_provenance` cannot see inside blocks.
+   majors. `get_provenance` cannot see inside blocks.
 4. **Simulate the risky paths.** Anything that automerges: read
    `reference/automerge-gates.md` first, then `simulate` the update types the
    rule's `description` claims and excludes. The check is "does what the
@@ -53,11 +51,10 @@ No MCP: `npx -y @renovate-config-debugger/cli digest|validate|provenance|docs`.
    evaluates `matchJsonata`, but a field you left out gives a plain
    `no-match` (`readFields` is always `[]`): set every field the expression
    reads (`isBreaking`, …) and run one control dependency that must match. A
-   field the dep schema refuses, or a value that an earlier rule sets, cannot
-   be proven this way; label that finding a hypothesis. Anything
-   that disables: `simulate` a dependency that must stay enabled. Anything
-   that groups: `simulate_group` the members. A `pinDigests: false`
-   exemption: `simulate` with `updateType: "pinDigest"`. A release-age
+   field the dep schema refuses cannot be proven this way; label that finding a
+   hypothesis. Anything that disables: `simulate` a dependency that must stay
+   enabled. Anything that groups: `simulate_group` the members. A `pinDigests:
+   false` exemption: `simulate` with `updateType: "pinDigest"`. A release-age
    exemption: `simulate` with and without `sourceUrl` and read
    `missingInputs`.
 5. **Separate config from repo settings.** Required checks, rulesets and

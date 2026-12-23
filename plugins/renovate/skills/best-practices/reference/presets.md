@@ -82,9 +82,9 @@ Scope: `_VERSION` variables **only**. `githubActionsVersions` never touches
 manager's own replace template, kept semver by
 `helpers:pinGitHubActionDigestsToSemver` — and `with:` inputs of well-known
 setup actions (`node-version`, pnpm `version`) are extracted natively as
-`depType: uses-with` without any marker. `extract_deps` cannot run regex
-managers; prove a marker by running the preset's `matchStrings` against the
-file.
+`depType: uses-with` without any marker. Prove a marker: `run_config` a config
+that extends the preset, `extract_deps` with that `runId` on the file, then
+`simulate` with the row's `dep`.
 
 ## `config:recommended` facts that surprise people
 

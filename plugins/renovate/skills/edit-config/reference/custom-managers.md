@@ -286,35 +286,45 @@ non-capturing drops the separators.
 
 ## Proving a custom manager
 
-The debugger's `extract_deps` runs **built-in** managers only. Asked for
-`manager: "regex"` or `"custom.regex"` it answers `regex is not supported in
-the browser engine` (44.42.1), and it takes no config, so a `customType: regex`
-manager cannot be proven with it. Use it to find which built-in managers claim
-the file; prove the regex manager with one of these:
+The same steps prove a `regex` and a `jsonata` manager:
 
-1. Run the `matchStrings` in node against the real file, with the `re2` module
-   from the pinned install when it resolves (run from inside that install):
-   `node -e "const RE2=require('re2');const re=new RE2(process.argv[1],'g');for(const m of require('fs').readFileSync(process.argv[2],'utf8').matchAll(re))console.log(m.groups)" '<matchString>' scripts/setup.sh`.
-   Plain `RegExp` is faithful as long as the pattern has no lookarounds or
-   backreferences (RE2 forbids them anyway). Check `managerFilePatterns`
-   separately against the path.
-2. Python: `py = re.sub(r'\(\?<(?!=)', r'(?P<', pat)`, then
-   `re.finditer(py, text)`; assert the match count and print `groupdict()`.
-3. The real thing: in a throwaway clone, overwrite the repo config with the
-   manager under test and commit it (do not `rm` a tracked `renovate.json`;
-   Renovate reads the git file list and aborts with `Repository has changed
-   during renovation`), then
-   `RENOVATE_PLATFORM=local RENOVATE_REQUIRE_CONFIG=optional GITHUB_COM_TOKEN=$(gh auth token) LOG_LEVEL=debug npx -y renovate@<pinned> --dry-run=extract 2>&1 | grep -iE 'depName|skipReason'`.
-   `--dry-run=lookup` also prints the branch names it would create.
-4. For a marker-based preset, load the regex from
-   `node_modules/renovate/dist/config/presets/internal/custom-managers.preset.js`
-   and run it as in 1 — no re-typing.
+1. `run_config` the edited config.
+2. `extract_deps` with that `runId`, the real file's path from the repository
+   root as `fileName` and its text as `content`. The `runId` applies the
+   config's `enabled`, `enabledManagers`, `managerFilePatterns`, `ignorePaths`,
+   `includePaths` and `customManagers`, also from presets. Without MCP:
+   `rcd extract <file> --config renovate.json`, run from the repository root.
+3. Read your block's section: the rows, `notes`, and `explanation` (what each
+   `matchStrings` entry did and why a match was discarded). No section: `claims`
+   says why the block did not run, `fileSelection` what the path options did.
+4. `simulate` on the same `runId` with the row's `dep` object, not the whole
+   row. It shows which rules apply (`matchManagers: ["custom.regex"]`,
+   grouping, automerge).
 
-Then check `depName`, `currentValue`, `datasource` and the `versioning` you
-expect. No row means the regex or a group name is wrong; do not adjust the
-file to fit the regex. Feed the row to `simulate` on the config's `runId` to
-see which rules apply (`matchManagers: ["custom.regex"]`, grouping,
-automerge). If a lookup step is involved (`extractVersion`,
+To try a block that is not in a config yet, pass it as `customManager` (MCP
+only).
+
+Check `depName`, `currentValue`, `datasource` and the `versioning` you expect.
+No row means the pattern, a group name or the file pattern is wrong; do not
+adjust the file to fit the regex.
+
+What this does not prove:
+
+- **The lookup and the write-back.** A manager can extract correctly and still
+  fail to write the update (`autoReplaceStringTemplate` above).
+- **RE2.** rcd runs patterns as JavaScript `RegExp`. It flags lookaheads,
+  lookbehinds and backreferences: Renovate refuses them, whatever rcd
+  extracted. RE2-only syntax such as `(?i)` or `(?P<name>…)` fails in rcd and
+  works in Renovate.
+
+For those, run Renovate itself. In a throwaway clone, overwrite the repo config
+with the manager under test and commit it (do not `rm` a tracked
+`renovate.json`; Renovate reads the git file list and aborts with `Repository
+has changed during renovation`), then
+`RENOVATE_PLATFORM=local RENOVATE_REQUIRE_CONFIG=optional GITHUB_COM_TOKEN=$(gh auth token) LOG_LEVEL=debug npx -y renovate@<pinned> --dry-run=extract 2>&1 | grep -iE 'depName|skipReason'`.
+`--dry-run=lookup` also prints the branch names it would create.
+
+If a lookup step is involved (`extractVersion`,
 `versionCompatibility`), remember `extractVersion` rewrites the version
 Renovate *writes back*; it cannot strip a suffix the registry needs. A regex
 manager can extract correctly and still fail to write the update — see
