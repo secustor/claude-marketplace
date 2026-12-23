@@ -164,8 +164,9 @@ hypotheses with the `gh` recipe that would settle them
   lock that only evolves keeps stale transitive pins: one repo measured 573
   packages / 5 advisories evolved against 558 / 2 from a fresh resolve of the
   same manifest — disabling it in a shared preset costs security. Self-hosted:
-  refreshing `mise.lock` needs the global `allowedUnsafeExecutions: ["mise"]`,
-  otherwise a committed lock is never refreshed. (medium)
+  refreshing `mise.lock` needs mise 2026.7.12 or newer, or the global
+  `allowedUnsafeExecutions: ["mise"]`; otherwise it is skipped with a warning.
+  (medium)
 - **Holds: let a required check make the PR red; hold only what CI cannot
   catch.** When a required check fails the breaking upgrade, add no
   `allowedVersions`, no `matchCurrentVersion` guard, no manifest pin: the red
@@ -256,19 +257,19 @@ until those recipes have been run.
 - **Scope automerge with `matchUpdateTypes` on the rule, not with
   `:automergeMinor` inside it.** The preset scopes only `automerge`; every
   other key in that rule (`labels`, `assignees`, `autoApprove`) still applies
-  to majors. A rule's `automerge: true` never beats an update-type block:
-  `major: { automerge: false }` from a preset flattens after rules and wins.
-  (high) Verify: `simulate` a major of a matched package.
+  to majors. A preset's `major: { automerge: false }` does not protect you: a
+  matching rule's `automerge: true` beats it, and majors automerge. Use
+  `["!major"]` on the rule. (high) Verify: read the rule; `simulate` in rcd at
+  45.44 wrongly reports the block value for this case.
 - **Automerge does what its `description` says.** A rule with
   `automerge: true`, a broad matcher and neither `matchUpdateTypes` nor
   `matchJsonata` is a finding unless the description says majors are intended
   — deliberate `matchJsonata: ["isBreaking = true"]` automerge exists. The
   check is "matches the stated intent", not "never automerges majors".
-  `simulate` cannot evaluate `matchJsonata` (it reports `no-match` with
-  `readFields: []` for every update type on 44.42.1), so `automerge: false`
-  from such a run is a false negative: use `get_provenance automerge` plus the
-  rule text, or a real `renovate --dry-run`, and label the finding a
-  hypothesis. (high)
+  `simulate` evaluates `matchJsonata`, but a field you left out gives a plain
+  `no-match`: set every field the expression reads (`isBreaking`, …) and run a
+  control dependency that must match. Label the finding a hypothesis when the
+  dep schema refuses the field or an earlier rule supplies the value. (high)
 - **No `automerge: false` rules that restate the default**, no
   `platformAutomerge: false` beside `automerge: false`, no alias presets whose
   body is a single `extends`. (low)
@@ -502,7 +503,7 @@ Detail in `../../edit-config/reference/preset-repos.md`.
 | `matchPackageNames: ["*", "!gradle"]`                                                               | validation error on current Renovate                                                                                                    | `["!gradle"]`                                                                                |
 | `extends: ["group:jackson"]` inside a rule                                                          | warning; nested `packageRules`; works via migration side effect; duplicate                                                              | `extends: ["monorepo:jackson"]` + `groupName` + `matchUpdateTypes`                           |
 | `extends: [":automergeMinor"]` + `labels` in one rule                                               | labels on majors too                                                                                                                    | `matchUpdateTypes: ["minor","patch"]` on the rule                                            |
-| `automerge: true` on a rule under a preset's `major: { automerge: false }`                          | the update-type block flattens after rules and wins; the rule is inert for majors                                                       | scope with `matchUpdateTypes`, or change the block                                           |
+| `automerge: true` on a rule under a preset's `major: { automerge: false }`                          | the rule wins, because rules run again after the block: majors automerge (rcd at 45.44 wrongly shows `false`)                           | `matchUpdateTypes: ["!major"]` on the rule if that is not intended                           |
 | `automerge: false` rule restating the default; `platformAutomerge: false` beside `automerge: false` | no-op                                                                                                                                   | delete                                                                                       |
 | `matchUpdateTypes: ["lockFileMaintenance"]` rule                                                    | overrides `:maintainLockFilesWeekly` instead of composing                                                                               | top-level `lockFileMaintenance: {…}`                                                         |
 | `matchUpdateTypes` + `rangeStrategy` in one rule                                                    | refused: `packageRules cannot combine both matchUpdateTypes and rangeStrategy`                                                          | two rules                                                                                    |

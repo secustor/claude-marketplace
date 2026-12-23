@@ -28,8 +28,8 @@ Resolved: <n> presets, <r> rules (<k> from this file, <r-k> from `<extends entry
 …
 
 ### Not verified (hypotheses)
-- <finding> — why the tools could not compute it (a `matchJsonata` rule:
-  `simulate` reports `no-match` with `readFields: []`; a preset that failed
+- <finding> — why the tools could not compute it (a `matchJsonata` rule
+  that reads a field `simulate` does not accept; a preset that failed
   to fetch: `stageStatus.preset: error`; a repo setting or workflow trigger;
   a dependency without `sourceUrl`) and the check that settles it
   (`RCD_GITHUB_TOKEN`, `gh api repos/O/R/rules/branches/main`,
@@ -67,8 +67,9 @@ Resolved: <n> presets, <r> rules (<k> from this file, <r-k> from `<extends entry
   groups: mention them only where they answer the user's question.
 - **A finding you did not run a check for is a hypothesis.** Label it, and
   say which check would settle it. Four cases arrive as hypotheses by
-  construction: rules gated by `matchJsonata` (rcd `simulate` cannot evaluate
-  them — a `no-match` with `readFields: []` is not a verdict); presets that
+  construction: `matchJsonata` rules that read a field the simulated
+  dependency cannot carry, or a value that an earlier rule sets (`readFields`
+  is always `[]`, so the `no-match` does not tell you); presets that
   failed to fetch (`accepted: true` beside `stageStatus.preset: error` says
   nothing about that layer); repository settings and workflow triggers
   (required checks, rulesets, CODEOWNERS, `allow_auto_merge`, push-only
