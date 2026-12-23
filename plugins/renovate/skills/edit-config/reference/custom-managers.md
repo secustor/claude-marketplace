@@ -48,12 +48,16 @@ consumer's runner pins** — not in `latest`. Order of preference:
    `rust-version` are inert (fixed registry).
 
 2. **`customManagers:dockerfileVersions` / `customManagers:githubActionsVersions`
-   / `customManagers:biomeVersions` …** — eleven presets
-   (`azurePipelinesVersions`, `biomeVersions`, `bitbucketPipelinesVersions`,
+   / `customManagers:biomeVersions` …** — check the preset list of the pinned
+   version. Most (`azurePipelinesVersions`, `bitbucketPipelinesVersions`,
    `dockerfileVersions`, `githubActionsVersions`, `gitlabPipelineVersions`,
-   `helmChartYamlAppVersions`, `makefileVersions`, `mavenPropertyVersions`,
-   `tfvarsVersions`, `tsconfigNodeVersions`) that read one marker comment on
-   the line **above** a variable whose name ends in `_VERSION`:
+   `makefileVersions`, `tfvarsVersions`) read one marker comment on the line
+   **above** a variable whose name ends in `_VERSION` (`_version` in tfvars).
+   `biomeVersions`, `tsconfigNodeVersions` and `valeVersions` need no marker:
+   they read a URL or package name in the file itself. `mavenPropertyVersions`
+   uses `<!-- renovate: depName=… -->` above a property,
+   `helmChartYamlAppVersions` uses `# renovate: image=…` above `appVersion`.
+   The common form:
 
    ```dockerfile
    # renovate: datasource=github-releases depName=nodejs/node versioning=node
@@ -74,7 +78,7 @@ consumer's runner pins** — not in `latest`. Order of preference:
    a marker (`# renovate-automation: rustc version` is recognised by nothing);
    a hard-coded tool version in CI without a marker is a review finding. Prefer
    this over a hand-written regex — the preset tracks Renovate's escaping rules
-   and other tooling recognises the convention. None of the eleven covers shell
+   and other tooling recognises the convention. None of them covers shell
    scripts (see 4). `githubActionsVersions` does nothing for `uses:` lines; the
    SHA + `# vX.Y.Z` pair there is the `github-actions` manager's own.
 

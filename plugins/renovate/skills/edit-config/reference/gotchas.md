@@ -21,9 +21,10 @@ and manager blocks, `matchSourceUrls` and `matchCategories` in
   always `owner/repo` — a URL or a workflow path in `matchPackageNames` matches
   nothing.
 - Update-type blocks (`minor: {…}`, `major: {…}`, `lockFileMaintenance: {…}`)
-  flatten **after** the rules, for updates of that type only: a preset's
-  `major: { automerge: false }` beats a rule's `automerge: true`, and
-  rule-level keys next to a block do not merge up.
+  are merged **between two passes over the rules**, for updates of that type
+  only. A matching rule's `automerge: true` beats `major: { automerge: false }`,
+  also when both sit in the same rule. The block wins only over top-level
+  values (`matchers-and-rules.md`, Merge order 5).
 - A manager block (`nuget: { ignorePaths: [...] }`) *replaces* the array at top
   level for that manager. `:ignoreModulesAndTests` uses this to keep nuget's
   `test/` projects — "best-practices ignores test dirs" is false for nuget.
