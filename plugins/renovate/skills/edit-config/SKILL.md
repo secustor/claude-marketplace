@@ -291,7 +291,9 @@ More: `reference/debugging.md`, "Self-hosted runner notes".
 
 ### 5. Resolve after, then prove
 
-`run_config` the edited text. Proceed only when `accepted` is true with
+Read the saved file back and `run_config` exactly that text, again after every
+later edit: a lost space in a template or regex is still valid config, so
+nothing else reports it. Proceed only when `accepted` is true with
 `stageStatus.preset` clean and every new warning intended; otherwise return to
 step 4.
 
