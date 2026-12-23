@@ -51,6 +51,18 @@ comment, optionally prefixed `renovate: `, `pin `, `tag=`,
 branch hint). `ratchet:exclude` is honoured. Anything else is a bare SHA to
 Renovate. The comment is load-bearing, not decoration.
 
+A release tag with a name prefix (`# lint-pr-title/v1.2.3`,
+`# codeql-bundle-v2.1.0`) is read, but because it does not start with
+`v?<digit>` Renovate treats it as a branch: `github-digest` with `exact`
+versioning, so only digest updates and no new versions. To track releases, add a
+rule for that action:
+`"overrideDatasource": "github-tags", "versioning": "regex:^(?<compatibility>.+[/-])v?(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"`
+(derived from source, not observed on a PR).
+
+A YAML anchor before the reference (`uses: &checkout actions/checkout@v4`)
+becomes part of the name (`&checkout actions/checkout`), and the lookup fails.
+Move the anchor to the step, or write the reference out.
+
 Diagnostic: an action present in the workflows but missing from the
 dashboard is almost always a bare SHA. `renovate --platform=local
 --dry-run=extract` on a clone lists every dependency with its `skipReason`.
@@ -78,6 +90,19 @@ separately any move that crosses a major.
   `branchTopic` is version-based).
 - Two workflow files pinning different SHAs of one action converge through
   Renovate's digest updates on the next run; do not hand-align them.
+
+### Where a digest pin cannot be written
+
+`pinDigests` works only where the manager can write `tag@digest`. Otherwise every
+run logs `Digest is not updated` and `update failure`. Turn it off for that
+place only.
+
+- A docker-backed `with:` version (`zizmorcore/zizmor-action`) is
+  `depType: uses-with`:
+  `{ "matchManagers": ["github-actions"], "matchDepTypes": ["uses-with"], "pinDigests": false }`.
+- `pre-commit` updates `rev: <sha> # frozen: <tag>`, but cannot convert a plain
+  tag. Run `pre-commit autoupdate --freeze` once and leave `pinDigests` off.
+- Custom managers without a `currentDigest` need nothing: Renovate skips the pin.
 
 ## The presets
 
