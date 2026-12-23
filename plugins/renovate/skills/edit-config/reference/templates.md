@@ -75,9 +75,10 @@ Example, the current version with exactly one `v`:
   `semanticCommitType`, `separateMajorMinor`, `separateMinorPatch`,
   `separateMultipleMinor`, `sourceDirectory`
 
-Not every field has a value in every place. `simulate` compiles
-only `overrideDepName`, `overridePackageName` and `sourceUrl`. Call other
-template output unproven until a PR exists.
+Not every field has a value in every place. Prove a template with `simulate`:
+`rendered.titles` holds the finished commit message and PR title,
+`rendered.prTable` the table in the PR, and `rendered.notes` names variables that
+do not exist. A `{field}` in the text is a value you must set on `dep`.
 
 ## Helpers
 

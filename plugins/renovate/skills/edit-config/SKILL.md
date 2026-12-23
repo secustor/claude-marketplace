@@ -83,8 +83,8 @@ platform defect; a newer version fixes it; only the operator of the runner can
 change it (`globalOnly`). Say it in the first sentence, then look for a config
 workaround and label it as one, with its side effect. Never invent an option.
 Give the most specific cause the user's files support, marked as an inference.
-Do not search the disk for Renovate's source; it is there only when the
-workspace has `node_modules/renovate`.
+Do not search the disk for Renovate's source: `search_renovate_source` searches
+the version rcd uses. Cite version and file.
 
 Renovate reads the first hit from `renovate.json`, `renovate.json5`,
 `.github/renovate.json[5]`, `.gitlab/renovate.json[5]`, `.renovaterc`,
@@ -131,7 +131,8 @@ overrides (scalars, `schedule`). A value that is "not set" may be set inside an
 update-type block or a manager block — `get_provenance` cannot see those;
 `simulate` a dependency to find out.
 
-Compare the user's version with `renovateVersion` in the answer:
+Pass the user's Renovate version as `targetVersion`: `versionGaps` names options
+and presets of the config that it lacks. Compare it with `renovateVersion`:
 
 - The user's version is older and rcd does not reproduce a validation error,
   warning or extraction result: it was probably fixed later. Say so first,
@@ -195,8 +196,8 @@ before combining matchers or touching an update-type block.
 #### Versioning recipes
 
 Match the name exactly as `extract_deps` reports it, and add
-`matchCurrentValue` when only some versions have the format. Details and
-limits: `reference/versioning.md`.
+`matchCurrentValue` when only some versions have the format. Prove the result with
+`check_versions`. Details and limits: `reference/versioning.md`.
 
 - Numeric packaging suffix (`2.14.0-1`):
   `"versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)$"`.
