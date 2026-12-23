@@ -65,6 +65,10 @@ and manager blocks, `matchSourceUrls` and `matchCategories` in
   `renovate/lock-file-maintenance` and `renovate/reconfigure` (push a config
   there to have Renovate validate it). `renovate/configure` is the onboarding
   branch and is always claimed. Use another prefix for manual PRs.
+- `ignoreReviewers` removes nobody. It only tells Renovate which reviewers do
+  not count when it decides whether a PR already has some. No option excludes one
+  user: change CODEOWNERS or list `reviewers`. GitLab groups and roles
+  (`@@developer`) from CODEOWNERS need `expandCodeOwnersGroups: true`.
 - `pinDigests: false` stops **future** pins only; existing SHAs stay until
   reverted by hand, and Renovate re-pins within hours if the exemption is not
   merged first.

@@ -55,6 +55,29 @@ clean `stageStatus.preset`, unless fixing that is the edit.
   log, lock file and the option docs. A changed option value does not prove
   that the symptom is fixed.
 
+#### Symptoms
+
+Find the user's symptom first. The row is the answer; the named section in
+`reference/` has the detail and the limits.
+
+| symptom | usual cause and first check | what to do |
+| --- | --- | --- |
+| a version in some file never gets a PR | no manager extracts it: `extract_deps` on the real file | a `customManagers:*` marker or a custom manager; no packageRule can create a dependency (`debugging.md`, "A dependency never gets a PR") |
+| a release inside the range gives no PR, or the lock file stays old | `rangeStrategy: auto` is `replace` for that manager (for example pep621, helmv3) | `update-lockfile` or `bump` in a rule with `matchManagers`, or `lockFileMaintenance` (`versioning.md`, "rangeStrategy") |
+| the PR has no release notes | no `sourceUrl`, or the release tags do not match the version | `sourceUrl` in a rule, plus `extractVersion` with an OPTIONAL prefix (`^(?:name/)?(?<version>.+)$`); a mandatory prefix removes all updates. Not: `sourceDirectory`, `fetchChangeLogs` or a token alone |
+| packages that belong together come as separate PRs | no group rule matched; `monorepo:*` presets match only on `sourceUrl`, which the package may lack | a rule with `matchPackageNames` and `groupName`, or one that sets `sourceUrl` to the exact URL in the preset |
+| a grouped PR opens before all members are ready | the group does not wait by default | `minimumGroupSize: N` on the group rule, N = number of expected updates (each file occurrence counts). Not: another datasource or versioning |
+| wrong or no update for a version with a suffix, date or prefix | the versioning reads it as a pre-release or as another variant | "Versioning recipes" below. Not: `allowedVersions` |
+| a release stays pending forever | it has no timestamp, and `minimumReleaseAgeBehaviour` is `timestamp-required`. None from: Docker outside Docker Hub, `java-version`, `rpm`, `deb`, `repology`, `git-tags`, `git-refs`, private terraform registries | `"timestamp-optional"` for those packages only. They then get NO wait; say so |
+| a security PR ignores the group, the schedule or the variant | each alert adds a rule after yours with `force` | set the key inside `vulnerabilityAlerts`; keep a variant with `versionCompatibility` |
+| lookups bypass the mirror or proxy | a manager or the default registry supplies the URL | Maven Central: global `urlReplacements` (>= 45.43.0, self-hosted). Other registries: `registryUrls` in a rule, which replaces the whole list. Not: `registryAliases` for maven (only image references) |
+| `no-result`, or "External host error causing abort" | registry answer, not a config error; rcd does no lookups | read the debug line before it: 404, unauthorized or connection. `hostRules` for credentials; an abort is a 429 or 5xx (`debugging.md`, "Lookup failures") |
+| "Value is not updated" or "Digest is not updated", then "update-failure" | after the edit, the manager still reads the old value: it reads a lock file, or it cannot write `tag@digest` | digest: `pinDigests: false` for that manager or depType. Value from a lock file (nix): no option; disable that dependency and use a regex manager |
+| "Cannot find replaceString" | the text to replace is not in the file; often a jsonata manager with version and digest | a regex manager whose match spans the name, version and digest |
+| `lockedVersion` is null in an npm workspace | a hoisted dependency: Renovate looks only for `<workspace>/node_modules/<dep>` in the lock file | Renovate defect; no option fixes it. Say so |
+| a changed or generated file is missing in the PR, or a lock file keeps the project's old version | Renovate commits only the files its manager knows, and `bumpVersions` runs last | extra file: `postUpgradeTasks` with one command and `fileFilters` (self-hosted). Own version in a lock file: a second `bumpVersions` entry |
+| a GitLab MR merges before its pipeline exists | platform automerge while "Pipelines must succeed" is off | turn that project setting on, or `platformAutomerge: false` |
+
 Valid answers include: no option does this; this looks like a Renovate or
 platform defect; a newer version fixes it; only the operator of the runner can
 change it (`globalOnly`). Say it in the first sentence, then look for a config
@@ -140,25 +163,28 @@ opens no branches); any reasoning about behaviour on top of it is void.
 | a major that breaks the build | nothing when a required check catches it: the PR stays red until upstream unblocks | `allowedVersions` (only when CI cannot catch it); never `ignoreDeps` |
 | all packages except X | `matchPackageNames: ["!X"]` | `["*", "!X"]` (rejected by the validator) |
 | a rationale | `description` saying what the rule is **for**; where the link lives and any length cap are the org's style | `comment` (invalid key, config refused) |
-| first-party exemption from `minimumReleaseAge` | one rule per identity (`matchSourceUrls`, a namespace, the serving registry via `matchJsonata: ["$matchRegexOrGlob(registryUrl, '<url>/**')"]` on >= 44.115.0), each `minimumReleaseAge: null` | one rule with every matcher (ANDed); `matchRegistryUrls` (matches any declared registry: Maven lists them all, so Maven Central packages are exempted too) |
-| exempt first-party GitHub Actions | `matchManagers: ["github-actions"]` + `matchPackageNames: ["Org/**"]` | a URL in `matchPackageNames` (never matches) |
-| keep a reusable workflow on a tag ref (OIDC) | `{ matchDepTypes: ["workflow"], pinDigests: false }` on >= 44.43.0 | `matchPackageNames: ["Org/*/.github/workflows/*"]` (names are `owner/repo`) |
-| same on < 44.43.0, or for one repo | `matchManagers: ["github-actions"]`, `matchPackageNames: ["Org/repo"]`, `pinDigests: false` | reverting SHAs before the rule merges (stops future pins only) |
 | a reminder tied to one dependency's next bump | `prBodyNotes` on a repo-local rule | a README bullet nobody reads at merge time |
 | a different cadence for one class of updates | `schedule` inside that rule | a second top-level `schedule:*` preset (`schedule` is not mergeable, it replaces the repo-wide window) |
 | a rule for regex-manager deps | `matchManagers: ["custom.regex"]` | `"regex"` (migrated silently; write the current spelling) |
 | a version in a Dockerfile, workflow or script | `customManagers:dockerfileVersions` or `:githubActionsVersions`; `# renovate:` marker above the variable | a hand-written regex manager or marker |
 | tidy or dedupe after an update | `postUpdateOptions` (`gomodTidy`, `npmDedupe`, `pnpmDedupe`) | a `postUpgradeTasks` shell recipe running the same command |
 | a tool for a `postUpgradeTasks` recipe | `installTools: { node: {} }` plus the version in the rule's `constraints` | a version inside the `installTools` value; relying on what CI installs |
-| release notes for one package that shows none | `sourceUrl` in a rule, plus `extractVersion` with an OPTIONAL prefix if the release tags have one (`^(?:name/)?(?<version>.+)$`) | a mandatory prefix (it removes all updates); `sourceDirectory`, `fetchChangeLogs` or a token alone |
-| grouped updates that wait for each other | `minimumGroupSize: N` on the group rule, N = number of expected updates (each file occurrence counts) | changing the datasource or versioning |
 | one more setting on an inherited group | a later rule with `extends: ["monorepo:x"]` or `matchJsonata: ["groupName = 'x monorepo'"]` that sets only the new key | `matchGroupName` (does not exist) |
 | bump the project's own version with each dependency PR | `bumpVersions` with `filePatterns`, `matchStrings` (group named `version`) and `bumpType` | `bumpVersion` for a manager that does not implement it (bun); `postUpgradeTasks` |
-| Maven Central through a mirror, keeping each project's own repositories | global `urlReplacements` (>= 45.43.0, self-hosted, Maven datasource only), and remove the rule that sets `registryUrls` | `registryUrls` in a rule (replaces the whole list); `registryAliases` (for maven only image references) |
 | query a private feed | a rule with `matchDatasources` and `registryUrls`, listing every registry still needed | assuming that the default registry is still queried |
+| replace a package with another one | `replacementName` and `replacementVersion` in a rule; the version must be a complete one | "latest" (Renovate does not look up the new package); a template in the literal field (use `replacementNameTemplate`); gradle, gomod and bun catalogs (not supported) |
+| fewer PRs for one team or manager | `prPriority` decides who gets the free slots; no quota per rule exists | `prConcurrentLimit` in a rule (it only changes the threshold for the repo-wide count) |
+| other wording in the PR title or commit | `commitMessageTopic`, `commitMessageExtra`, `semanticCommitScope` in a rule; in the PR table `prBodyDefinitions.<Column>`; fields in `reference/templates.md` | `overrideDepName` (it changes matching and can break the file update); a guessed variable (it passes validation and renders empty) |
 | look up another package name | a rule with `overridePackageName`, scoped by `matchManagers` and `matchDatasources` | a custom manager |
-| versions with a suffix, date or name prefix | see "Versioning recipes" below | `allowedVersions` to select a variant |
 | an org-wide setting | the shared preset every repo extends | the same lines copied into each repo |
+
+Before writing any `customManagers` entry, read `reference/custom-managers.md`.
+For first-party exemptions, GitHub Actions and reusable workflows that must stay
+on a tag (OIDC), read "First-party packages and workflows" in
+`reference/matchers-and-rules.md`: write one rule per identity, and `github-actions`
+names are always `owner/repo`, never a URL or a workflow path.
+For relative preset references, read `reference/preset-repos.md`: they work only
+inside a preset file, never in a repo's own config.
 
 Before writing any `match*` list with more than one entry, a `*`, a `/…/`
 regex or a `!`, read `reference/string-patterns.md` (recognition and
@@ -205,11 +231,6 @@ limits: `reference/versioning.md`.
   included, or the rule widens to `pin` updates.
 - Delete what is already there: an `extends` entry the chain reaches anyway, a
   repo rule the overlay already sets (`get_provenance` names the writer).
-- In a shared preset repo write sibling refs root-anchored, with the extension
-  when it is not `.json`: `/presets/x`, `/app.json5`. No `#tag`, `source>` or
-  `:subpreset` on a relative ref; the tag is inherited. A repo's own
-  `renovate.json`, inherited config and `globalExtends` take only the absolute
-  form. Full rules: `reference/preset-repos.md`.
 
 ### Facts that change the edit (verified 44.x to 45.44; `reference/gotchas.md` has the rest)
 
@@ -227,8 +248,15 @@ limits: `reference/versioning.md`.
   file maintenance never joins the group branch.
 - Order in a branch: package file edits (including `bumpVersion`), lock files
   and artifacts, `postUpgradeTasks`, `bumpVersions`, commit. No command sees the
-  version that `bumpVersions` writes, so a copy of it in a lock file needs its
-  own `bumpVersions` entry.
+  version that `bumpVersions` writes.
+- Custom managers edit only the matched file. A lock file stays stale in that PR
+  and a frozen install fails; say so when you offer one.
+- `rangeStrategy: auto` depends on the manager. For pep621 it is `replace`: a
+  release inside the range gives no PR and does not touch `uv.lock`. nuget sets
+  `bump` in its own manager block, which beats a top-level value. Scope an
+  override with `matchManagers`.
+- `pinDigests` works only where the manager can write `tag@digest`. pre-commit
+  cannot convert a plain tag.
 - Security updates override your rules. For each alert Renovate appends a rule
   after yours with `force: {...vulnerabilityAlerts}`, defaults included
   (`groupName: null`, `schedule: []`, `minimumReleaseAge: null`,
@@ -240,25 +268,26 @@ limits: `reference/versioning.md`.
   including a limit from a preset (`workarounds:javaLTSVersions`). Read the
   current value with `simulate` first. Prefer `/regex/`: with `regex:`
   versioning a range such as `<2.17` can silently drop every release.
-- Pending forever usually means that the release has no timestamp:
-  `minimumReleaseAgeBehaviour` defaults to `timestamp-required`. Docker outside
-  Docker Hub, `java-version`, `rpm`, `deb`, `repology`, `git-tags`, `git-refs`
-  and private terraform registries give none. Scope `"timestamp-optional"` to
-  those packages. They then get NO wait, and the reply must say so.
 - Newer versions still waiting appear in the PR's Pending column.
   `config:recommended` removes that column for go, maven, npm, nuget, packagist,
   pypi and rubygems; a later rule with `prBodyColumns` restores it.
-- `github-actions` names are always `owner/repo`; a URL or workflow path in
-  `matchPackageNames` matches nothing.
 - `pinDigests: false` stops future pins only; merge the exemption before
   reverting SHAs.
 - Regexes are RE2: no lookahead, lookbehind or backreferences; a validator
   that warns `RE2 not usable` proves nothing about regexes.
-- Relative preset refs (`/x`, `./x`) resolve only inside a preset fetched from
-  a repo-hosted source (runner and validator >= 44.29.0); anywhere else the
-  run fails and the validator stays silent.
 - Features are gated by the consumer's pinned Renovate, not latest;
   `reference/gotchas.md` lists the thresholds.
+
+#### Self-hosted runner
+
+| topic | fact |
+| --- | --- |
+| a default that repos may override | non-`force` global config, `inheritConfig` or a shared preset |
+| a value that repos must not change | `force` with single leaf keys. Never `enabled: true`: `force` is applied again at every merge, so it re-enables what a rule disabled |
+| exit code | 1 when anything was logged at ERROR. A WARN such as "Error updating branch" exits 0 |
+| tools | under `binarySource: "global"`, `constraints` and `installTools` are ignored; the image must have the tool |
+
+More: `reference/debugging.md`, "Self-hosted runner notes".
 
 ### 5. Resolve after, then prove
 

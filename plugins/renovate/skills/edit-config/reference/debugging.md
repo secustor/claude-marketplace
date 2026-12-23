@@ -93,6 +93,76 @@ rcd cannot fetch notes. Renovate works in this order:
 `simulate`, run the regex over real tags and real registry versions, and call
 the rest unproven until a PR exists.
 
+## Lookup failures
+
+rcd does no lookups. Read the user's debug log.
+
+`Failed to look up <datasource> package <name>: no-result` does not prove that
+the package is missing. It means: no releases and no host error. The debug line
+before it has the reason:
+
+| debug line | reason |
+| --- | --- |
+| `Datasource 404` | wrong name or registry, or a private package without credentials |
+| `Datasource unauthorized` | 401 or 403: `hostRules` are missing or do not match the host |
+| `Datasource connection error` | network, DNS or proxy; `errCode` has the detail |
+| `Datasource unknown error` | often a response that could not be parsed |
+| `Host is disabled - rejecting request` | a `hostRules` entry with `enabled: false` |
+
+Some datasources handle the error themselves and log another line, or none.
+
+`External host error causing abort - skipping` (after WARN `Host error`) stops
+the run for this repository. The registry answered, typically with a 429 or a
+5xx. It is usually not a config problem.
+
+- Which statuses abort depends on the datasource. Docker: a 429 aborts only for
+  Docker Hub, a 5xx for every registry. Temporary errors of Maven Central affect
+  only that dependency. With `registryStrategy: merge` the other registries are
+  still used.
+- Renovate retries twice. It waits longer only when the server sends
+  `Retry-After`, up to `maxRetryAfter` of the host rule (default 60 s).
+- A 429 for the shared IP of the hosted app cannot be fixed in the repo config.
+  Self-hosted: a persistent package cache or a mirror. Users also report that
+  another cron minute helps, because many runners start at full hours.
+- Docker Hub: Renovate reads the tags from `hub.docker.com` first and falls back
+  to the registry API. A host rule for `docker.io` covers only the registry.
+  `dockerMaxPages` is global-only.
+- `enabled: false` for the dependency removes the warning and also all its
+  updates. State that cost.
+- To see a trace message without access to the log level, set `logLevelRemap`
+  in the repo config for a while:
+  `[{ "matchMessage": "/<text>/", "newLogLevel": "info" }]`.
+
+## Failed or empty updates
+
+How Renovate writes most files: it searches the `replaceString` (for a regex
+manager the full match), replaces the current value and digest inside it,
+extracts the file again and compares. Managers such as gradle, npm and gomod
+have their own update code.
+
+| log line | means | do |
+| --- | --- | --- |
+| `Cannot find replaceString in current file content. Was it already updated?` | the text is not in the file. A jsonata manager has no `replaceString`: if version and digest both change, `depName` must be in the file | a regex manager that spans both |
+| `Value is not updated`, then `Error updating branch: update failure` | after the edit the extraction still gave the old value | your own manager: fix the template. A built-in one that reads a lock file (nix reads `flake.lock`): no option. Disable that dependency, add a regex manager on the source file, refresh the lock separately |
+| `Digest is not updated`, then `update failure` | the manager cannot write `tag@digest` there. It fails again on every run | `pinDigests: false` for that manager or depType only |
+| `depName mismatch` | `overrideDepName` or a regex changed the name | use `overridePackageName` |
+| `Repository has unknown error` | one value that crashes the extraction stops the whole run, security PRs included | read the stack trace, not the packageRules; exclude the file with `ignorePaths` until it is fixed |
+| `Rebasing branch after deps list has changed` on every run | the file extracts differently alone than with the others. Example: a flux HelmRelease whose HelmRepository is in another file | set `flux.registryAliases` for that repository name, or put both in one file |
+| `Wrong offset` (gradle) | an earlier edit in the same file moved the position | ungroup the updates of that file |
+| `pip-compile: dependency not found in lock file` without a `depName` | a line that is not a package | nothing, harmless |
+
+Overrides in pnpm without a version that end in `:peer`, `:prod` or another
+suffix (`react:peer`) crash the extraction on 45.44.5: `Cannot parse the
+"react:peer" selector`.
+
+`lockedVersion` is null for a hoisted dependency of an npm workspace. Renovate
+looks only for `<workspace>/node_modules/<dep>` in `package-lock.json`, but the
+entry is `node_modules/<dep>`. No option fixes it.
+
+Overriding a docker dependency to npm or helm (`overrideDatasource`) writes the
+checksum of that package as the image digest. `github-releases` and
+`github-tags` are safe only with `pinDigests: false` and no digest in the file.
+
 ## Debug-log recipes
 
 `LOG_LEVEL=debug LOG_FILE=<path>` as environment variables (not config keys:
@@ -297,14 +367,47 @@ in the branch list -- a hand-made PR there is claimed within a run. Renaming a
 head branch through the API closes the PR. Rollout scripts must not open PRs
 on `renovate/*`.
 
+A lock file maintenance PR that comes back empty or identical after the merge:
+users report that the head branch was not deleted. Delete it and turn on
+"Automatically delete head branches".
+
 The other consequence of the same mechanism: a commit by an author not in
 `gitIgnoredAuthors` marks a Renovate branch modified and Renovate stops
-rebasing it. To fix a Renovate PR that cannot go green on its own, push the fix
+rebasing it. The check reads the author AND the committer email, so list both. To fix a Renovate PR that cannot go green on its own, push the fix
 onto its branch and merge as-is; letting Renovate recreate the branch discards
 the fix.
 
 ## Self-hosted runner notes
 
+- **Config layers.** A default that repos may override belongs in the global
+  config outside `force`, in `inheritConfig` or in a shared preset. A value that
+  repos must not change needs `force` with single leaf keys, or `force` inside a
+  global `packageRules` entry. `force` is applied again at every merge: with
+  `enabled: true` in it, a rule's `enabled: false` has no effect, and a whole
+  object in it replaces the repo's object.
+- **`onboardingConfig`.** If your value has no `extends`, the default
+  `extends: ["config:recommended"]` stays; write `extends: []` to opt out. A
+  value from `inheritConfig` replaces the global one. An existing
+  `<org>/renovate-config` preset repo replaces both: the new repo then gets only
+  `extends: ["local>…"]`.
+- **Exit codes.** 1 when anything was logged at ERROR or FATAL. A WARN does not
+  count, so `Error updating branch` exits 0. `exitCodeForErrors` (experimental,
+  global) gives a specific code for a repository error.
+- **Network.** `concurrentRequestLimit` and `maxRequestsPerSecond` in `hostRules`
+  reduce bursts. A 504 is the timeout of the gateway. For a private CA set
+  `NODE_EXTRA_CA_CERTS` for Node and `GIT_SSL_CAINFO` for git; users report that
+  `SSL_CERT_FILE` does not work for git. Do not mount over `/etc/ssl/certs`.
+- **Tool installs.** `Using containerbase dynamic installs` or `No node
+  constraint found - using latest` is a tool download, not a changelog or a
+  dependency. Air-gapped: the full image and `binarySource: "global"`;
+  `constraints` are then ignored.
+- **`install-tool X failed`, then "No such file or directory".** The tool was not
+  installed. Often a prerequisite is too old (users report Elixir 1.20 with an
+  Erlang older than 27): set `constraints` for the prerequisite, not for X.
+- **`allowedUnsafeExecutions`** accepts `bazelModDeps`, `goGenerate`,
+  `gradleWrapper`, `mavenWrapper`, `mise` and `pixi` (45.44.5). The log names the
+  missing one.
+- **gomod** commits `go.work.sum`, never `go.work`.
 - **`gitAuthor`.** A runner authenticating with a PAT and no `gitAuthor` logs
   `WARN: Using the default gitAuthor email address, renovate@whitesourcesoftware.com, is not recommended on GitHub.com ...`
   and commits as a Mend-owned identity with unsigned-commit flags; set
