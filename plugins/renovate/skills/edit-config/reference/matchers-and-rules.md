@@ -715,10 +715,9 @@ lock files and artifacts, `postUpgradeTasks`, `bumpVersions`, commit.
 - `minimumReleaseAgeBehaviour` defaults to `timestamp-required`: a release
   without a timestamp stays pending forever. Debug line: `Marking N release(s)
   as pending, as they do not have a releaseTimestamp and we're running with
-  minimumReleaseAgeBehaviour=timestamp-required`. No timestamp: docker outside
-  Docker Hub, `java-version`, `rpm`, `deb`, `repology`, `git-tags`, `git-refs`,
-  terraform modules and providers outside registry.terraform.io and
-  registry.opentofu.org.
+  minimumReleaseAgeBehaviour=timestamp-required`. Many datasources have no
+  timestamps, or only from some registries: ask `get_datasource_facts`
+  (`releaseTimestamps` and its note) instead of answering from memory.
   - `timestamp-optional`, scoped to those packages, lets them through with NO
     wait. Say so in the reply.
   - To keep a real wait, define a `customDatasources` entry whose
