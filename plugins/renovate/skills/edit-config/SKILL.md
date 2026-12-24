@@ -72,7 +72,7 @@ Find the user's symptom first. The row is the answer; the named section in
 | a security PR ignores the group, the schedule or the variant | each alert adds a rule after yours with `force` | set the key inside `vulnerabilityAlerts`; keep a variant with `versionCompatibility` |
 | lookups bypass the mirror or proxy | a manager or the default registry supplies the URL | Maven Central: global `urlReplacements` (>= 45.43.0, self-hosted). Other registries: `registryUrls` in a rule, which replaces the whole list. Not: `registryAliases` for maven (only image references) |
 | `no-result`, or "External host error causing abort" | registry answer, not a config error; rcd does no lookups | read the debug line before it: 404, unauthorized or connection. `hostRules` for credentials; an abort is a 429 or 5xx (`debugging.md`, "Lookup failures") |
-| "Value is not updated" or "Digest is not updated", then "update-failure" | after the edit, the manager still reads the old value: it reads a lock file, or it cannot write `tag@digest` | digest: `pinDigests: false` for that manager or depType. Value from a lock file (nix): no option; disable that dependency and use a regex manager |
+| "Value is not updated" or "Digest is not updated", then "update-failure" | after the edit, the manager still reads the old value: it reads a lock file, or it does not write a digest for that kind of reference | digest: `pinDigests: false` for that manager or depType. Value from a lock file (nix): no option; disable that dependency and use a regex manager |
 | "Cannot find replaceString" | the text to replace is not in the file; often a jsonata manager with version and digest | a regex manager whose match spans the name, version and digest |
 | `lockedVersion` is null in an npm workspace | a hoisted dependency: Renovate looks only for `<workspace>/node_modules/<dep>` in the lock file | Renovate defect; no option fixes it. Say so |
 | a changed or generated file is missing in the PR, or a lock file keeps the project's old version | Renovate commits only the files its manager knows, and `bumpVersions` runs last | extra file: `postUpgradeTasks` with one command and `fileFilters` (self-hosted). Own version in a lock file: a second `bumpVersions` entry |
@@ -255,8 +255,9 @@ Match the name exactly as `extract_deps` reports it, and add
   release inside the range gives no PR and does not touch `uv.lock`. nuget sets
   `bump` in its own manager block, which beats a top-level value. Scope an
   override with `matchManagers`.
-- `pinDigests` works only where the manager can write `tag@digest`. pre-commit
-  cannot convert a plain tag.
+- `pinDigests` needs a manager that writes a digest for that kind of reference.
+  pre-commit cannot convert a plain tag, and github-actions cannot pin a `with:`
+  input.
 - Security updates override your rules. For each alert Renovate appends a rule
   after yours with `force: {...vulnerabilityAlerts}`, defaults included
   (`groupName: null`, `schedule: []`, `minimumReleaseAge: null`,
