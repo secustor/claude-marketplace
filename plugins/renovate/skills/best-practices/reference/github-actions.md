@@ -93,16 +93,24 @@ separately any move that crosses a major.
 
 ### Where a digest pin cannot be written
 
-`pinDigests` works only where the manager can write `tag@digest`. Otherwise every
-run logs `Digest is not updated` and `update failure`. Turn it off for that
-place only.
+A pin needs a manager that adds the digest to that kind of reference and reads it
+back. The form differs: `actions/checkout@<sha> # v4`, `alpine:3.20@sha256:…`,
+`<sha> # frozen: v1.0.0`. Some managers opt out themselves, and Renovate then
+skips the pin. Where the manager neither writes the digest nor opts out, the
+update fails with `Digest is not updated` (debug) and `update failure`, and takes
+the other pins in the same branch with it. Known cases (45.44.5), to be turned
+off for that place only:
 
-- A docker-backed `with:` version (`zizmorcore/zizmor-action`) is
-  `depType: uses-with`:
+- A docker-backed `with:` input (`version` of `zizmorcore/zizmor-action`, `image`
+  of `aws-actions/amazon-ecs-render-task-definition`) is `depType: uses-with`.
+  `docker:pinDigests`, part of `config:best-practices`, reaches it:
   `{ "matchManagers": ["github-actions"], "matchDepTypes": ["uses-with"], "pinDigests": false }`.
 - `pre-commit` updates `rev: <sha> # frozen: <tag>`, but cannot convert a plain
   tag. Run `pre-commit autoupdate --freeze` once and leave `pinDigests` off.
-- Custom managers without a `currentDigest` need nothing: Renovate skips the pin.
+
+Regex managers have `pinDigests: false` by default. Turned on, a plain version is
+pinned only if a match string has a `currentDigest` group and
+`autoReplaceStringTemplate` writes `newDigest`; otherwise Renovate skips the pin.
 
 ## The presets
 

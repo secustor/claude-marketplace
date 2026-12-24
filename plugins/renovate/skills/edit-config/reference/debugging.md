@@ -144,7 +144,7 @@ have their own update code.
 | --- | --- | --- |
 | `Cannot find replaceString in current file content. Was it already updated?` | the text is not in the file. A jsonata manager has no `replaceString`: if version and digest both change, `depName` must be in the file | a regex manager that spans both |
 | `Value is not updated`, then `Error updating branch: update failure` | after the edit the extraction still gave the old value | your own manager: fix the template. A built-in one that reads a lock file (nix reads `flake.lock`): no option. Disable that dependency, add a regex manager on the source file, refresh the lock separately |
-| `Digest is not updated`, then `update failure` | the manager cannot write `tag@digest` there. It fails again on every run | `pinDigests: false` for that manager or depType only |
+| `Digest is not updated`, then `update failure` | the manager does not write a digest for that kind of reference (a plain pre-commit tag, a docker-backed `with:` input). It fails again whenever the branch is processed | `pinDigests: false` for that manager or depType only |
 | `depName mismatch` | `overrideDepName` or a regex changed the name | use `overridePackageName` |
 | `Repository has unknown error` | one value that crashes the extraction stops the whole run, security PRs included | read the stack trace, not the packageRules; exclude the file with `ignorePaths` until it is fixed |
 | `Rebasing branch after deps list has changed` on every run | the file extracts differently alone than with the others. Example: a flux HelmRelease whose HelmRepository is in another file | set `flux.registryAliases` for that repository name, or put both in one file |
