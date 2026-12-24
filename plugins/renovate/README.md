@@ -49,7 +49,7 @@ the files say which thresholds are exact and what to re-resolve per pin.
 - `edit-config/reference/versioning.md` — recipes for suffixed, dated and
   prefixed versions, how `allowedVersions` is parsed, and what `rangeStrategy`
   does per manager.
-- `edit-config/reference/templates.md` — the fields and helpers for templated
+- `edit-config/reference/templates.md` — which option changes which text, for templated
   options such as PR titles and commit messages.
 - `edit-config/reference/gotchas.md` — the verified "things that bite" list
   (merge index, update-type blocks, RE2, relative refs, `renovate/*`

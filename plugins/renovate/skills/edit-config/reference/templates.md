@@ -1,6 +1,5 @@
-# Template fields and helpers
+# Templates
 
-Copied from Renovate 45.44.5 (`util/template/index.js`). Re-verify per pin.
 Templates are Handlebars, without HTML escaping: `{{x}}` and `{{{x}}}` give the
 same text.
 
@@ -41,57 +40,17 @@ Example, the current version with exactly one `v`:
 }
 ```
 
-## Fields
+## Fields and helpers
 
-- **Names:** `depName`, `depNameLinked`, `depNameSanitized`, `packageName`,
-  `packageScope`, `newName`, `newNameLinked`
-- **Current:** `currentValue`, `currentVersion`, `currentVersionAgeInDays`,
-  `currentVersionTimestamp`, `currentDigest`, `currentDigestShort`, `major`,
-  `minor`, `patch`
-- **New:** `newValue`, `newVersion`, `newVersionAgeInDays`, `newDigest`,
-  `newDigestShort`, `newMajor`, `newMinor`, `newPatch`, `prettyNewVersion`,
-  `prettyNewMajor` (both with `v`), `releaseTimestamp`
-- **For display:** `displayFrom`, `displayTo`, `displayPending` (latest version
-  still waiting)
-- **Kind of update:** `updateType`, `isMajor`, `isMinor`, `isPatch`, `isPin`,
-  `isPinDigest`, `isRollback`, `isReplacement`, `isLockfileUpdate`,
-  `isVulnerabilityAlert`, `vulnerabilitySeverity`, `isGroup`, `isRange`,
-  `isSingleVersion`
-- **Where:** `manager`, `categories`, `datasource`, `effectiveDatasource`,
-  `versioning`, `depType`, `depTypes`, `prettyDepType`, `packageFile`,
-  `packageFileDir`, `parentDir`, `indentation`
-- **Source and notes:** `sourceUrl`, `sourceRepo`, `sourceRepoName`,
-  `sourceRepoOrg`, `sourceRepoSlug`, `references`, `hasReleaseNotes`,
-  `releaseNotes`, `releases`, `versions`, `version`, `body`, `url`, `project`,
-  `logJSON`
-- **Run:** `repository`, `parentOrg`, `topLevelOrg`, `platform`, `baseBranch`,
-  `renovateVersion`, `recreateClosed`, `semanticPrefix`, `upgrades`
-- **Values of config options:** `additionalBranchPrefix`, `addLabels`,
-  `allowedVersions`, `branchName`, `branchPrefix`, `branchTopic`, `commitBody`,
-  `commitMessage`, `commitMessageAction`, `commitMessageExtra`,
-  `commitMessagePrefix`, `commitMessageSuffix`, `commitMessageTopic`,
-  `gitAuthor`, `group`, `groupName`, `groupSlug`, `labels`, `prBodyColumns`,
-  `prBodyDefinitions`, `prBodyNotes`, `prTitle`, `semanticCommitScope`,
-  `semanticCommitType`, `separateMajorMinor`, `separateMinorPatch`,
-  `separateMultipleMinor`, `sourceDirectory`
+The full list with a description of each field and helper is in Renovate's
+documentation: <https://docs.renovatebot.com/templates/>. Look a name up there
+before you use it; do not rely on memory.
+
+That page describes the latest release. For the user's version, read the same list
+in `https://github.com/renovatebot/renovate/blob/<version>/lib/util/template/index.ts`
+(`exposedConfigOptions`, `allowedFields`).
 
 Not every field has a value in every place. Prove a template with `simulate`:
 `rendered.titles` holds the finished commit message and PR title,
 `rendered.prTable` the table in the PR, and `rendered.notes` names variables that
 do not exist. A `{field}` in the text is a value you must set on `dep`.
-
-## Helpers
-
-| helper | use |
-| --- | --- |
-| `replace` | `{{replace '<regex>' '<text>' depName}}`; replaces all matches, RE2 |
-| `lowercase`, `uppercase` | `{{lowercase depName}}` |
-| `containsString` | `{{#if (containsString depName 'python')}}…{{/if}}` |
-| `equals`, `and`, `or` | `{{#if (and isMajor (equals manager 'npm'))}}…{{/if}}` |
-| `includes` | `{{#if (includes labels 'x')}}`; the list must hold only strings |
-| `split`, `lookupArray`, `distinct`, `toArray`, `toObject` | build and read lists and objects |
-| `add` | two numbers only, otherwise an error |
-| `encodeURIComponent`, `decodeURIComponent`, `encodeBase64`, `decodeBase64` | encoding |
-| `toJSON`, `stringToPrettyJSON` | JSON output |
-
-Built-in Handlebars blocks (`if`, `unless`, `each`, `with`, `lookup`) also work.
