@@ -31,17 +31,22 @@ is the debugger plugin's own `debug-renovate-config` skill.
 The reference files under `skills/*/reference/` were distilled from several
 months of sessions maintaining Renovate, the debugger and shared preset repos.
 Every claim was re-verified against Renovate 44.x source and through the
-debugger; the version the debugger resolved with is part of every answer, and
+debugger, the newer sections against 45.44; the version the debugger resolved
+with is part of every answer, and
 the files say which thresholds are exact and what to re-resolve per pin.
 
 - `edit-config/reference/matchers-and-rules.md` — merge order, matcher
   semantics, fail-closed inputs, update-type blocks, `group:` presets in
-  rules, grouping and grouped `postUpgradeTasks` per version,
+  rules, grouping and `minimumGroupSize`, which registry is queried and
+  mirrors, how security updates override rules, the branch update order and
+  `bumpVersions`, grouped `postUpgradeTasks` per version,
   `postUpgradeTasks` tools and `fileFilters`, the options that mislead.
 - `edit-config/reference/string-patterns.md` — exact string, minimatch glob or
   regex in `match*` lists: detection, case handling, how positive and negative
   entries combine, a negation over a long list, a glob over a regex, and how
   to prove a rewrite is equivalent.
+- `edit-config/reference/versioning.md` — recipes for suffixed, dated and
+  prefixed versions, and how `allowedVersions` is parsed.
 - `edit-config/reference/gotchas.md` — the verified "things that bite" list
   (merge index, update-type blocks, RE2, relative refs, `renovate/*`
   branches, `pinDigests: false` scope, version gates).
@@ -61,6 +66,7 @@ the files say which thresholds are exact and what to re-resolve per pin.
   `renovate/reconfigure` branch, dry-run recipes, and the required-check rules
   for repos that consume Renovate PRs.
 - `edit-config/reference/debugging.md` — `skipReason` before anything else,
+  a dependency that never gets a PR, a PR without release notes,
   debug-log recipes, the preset error message table, preset caching, rcd
   pitfalls, Renovate's commit statuses and artifact retries, why a PR did not
   automerge, `renovate/*` branch semantics, self-hosted runner notes, gating

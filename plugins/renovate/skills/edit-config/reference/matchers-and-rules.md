@@ -30,14 +30,25 @@ quoting a number; items marked "reported" were not exercised live.
    **Later rules win per key.** Your rules are last, so they win — but only for
    the keys they set. A rule that matches and sets nothing you care about
    changes nothing.
-5. After rules, the update-type block for this update (`major`, `minor`,
-   `patch`, `pin`, `pinDigest`, `digest`, `lockFileMaintenance`, `replacement`)
-   is merged up, and it wins per key over rule output. Both directions follow:
-   top-level `automerge: false` with `minor: { automerge: true }` **does**
-   automerge minors; a preset's `major: { automerge: false }` **beats** any
-   rule's `automerge: true` for majors (merge trace `automerge: true -> false`).
-   Scope automerge with `matchUpdateTypes` on the rule instead of fighting a
-   block, and delete rules that are inert for majors and redundant otherwise.
+5. Order per update: packageRules, then the update-type block for this update
+   (`major`, `minor`, `patch`, `pin`, `digest`, `replacement`), then
+   packageRules again, matched anew (`flatten.ts`). For `lockFileMaintenance`:
+   block, rules, block, rules.
+   - A matching rule that sets a key directly beats the block for that key,
+     whether the block is top-level, from a preset, or nested in the same rule.
+     A rule's `automerge: true` therefore automerges majors despite a preset's
+     `major: { automerge: false }`. To keep majors out, use
+     `matchUpdateTypes: ["!major"]` on the rule.
+   - The block wins only over top-level values and when no matching rule sets
+     the key: top-level `automerge: false` with `minor: { automerge: true }`
+     **does** automerge minors.
+   - Each rule is matched against the config as changed by the rules before it,
+     so `matchJsonata: ["groupName = 'x'"]` sees a `groupName` that an earlier
+     rule set.
+   - rcd at 45.44 does neither: it applies the rules once and matches each rule
+     against the initial input. It reports the block value (`flattened.merged`)
+     where Renovate keeps the rule's value, and `no-match` where an earlier
+     rule supplies the value.
 6. A manager block (`npm: {…}`, `nuget: {…}`, `dockerfile: {…}`) is merged over
    the top level for that manager only, and for array options it **replaces**.
    `:ignoreModulesAndTests` uses this: its `nuget.ignorePaths` drops the
@@ -102,7 +113,10 @@ validation error) is in `reference/string-patterns.md`.
   `pin`; a hand-copied group without it starts gating pins too.
 - `matchUpdateTypes` cannot share a rule with a pre-lookup option:
   `packageRules[0]: packageRules cannot combine both matchUpdateTypes and
-  rangeStrategy. Rule: {...}` is a validation error (`accepted: false`). Put
+  rangeStrategy. Rule: {...}` is a validation error (`accepted: false`). The
+  same holds for `allowedVersions`, `extractVersion`, `versioning`,
+  `registryUrls`, `ignoreUnstable`, `respectLatest`, `followTag` and the
+  `separate*` options. Put
   `rangeStrategy` in its own rule. The check sees only what the rule states
   directly; the same pair assembled through a preset passes and the option is
   ignored at runtime.
@@ -114,10 +128,12 @@ validation error) is in `reference/string-patterns.md`.
   rules on the pair partition every update with no gap. `isLockfileUpdate =
   true` is what Renovate's own default preset uses. Bad syntax is a validation
   error (`Invalid JSONata expression for packageRules[0].matchJsonata`); a
-  runtime evaluation error logs a warning and the rule does not match. **The
-  debugger cannot evaluate it**: `simulate` reports the clause as `no-match`
-  with `readFields: []`, so an `isBreaking`-based automerge rule cannot be
-  proven by simulation — say so in the hand-over and prove it on a real PR.
+  runtime evaluation error logs a warning and the rule does not match. `simulate`
+  evaluates it with Renovate's own matcher over the config plus the dep fields
+  you pass. `readFields` is always `[]`, so a field you left out gives a plain
+  `no-match`, not `no-input`. Set every field the expression reads and run one
+  control dependency that must match. A field that the dep schema refuses
+  (`registryUrl`, `isLockfileUpdate`) cannot be proven this way — say so.
 - `matchJsonata` is mergeable and its entries are ORed. A rule that extends a
   selector preset carrying `matchJsonata` and adds its own expression matches
   **either** expression, not both. Use a separate `match*` field for the extra
@@ -137,14 +153,18 @@ validation error) is in `reference/string-patterns.md`.
   (`$matchRegexOrGlob` from 44.115.0). `registryUrl` is set by the lookup
   (per release when several Maven registries return the package), so the
   rule works for post-lookup options such as `minimumReleaseAge` and never
-  matches pre-lookup. `simulate` cannot evaluate it; test with an external
-  artifact that has both registries declared.
+  matches pre-lookup. The dep schema of `simulate` has no `registryUrl`, so
+  rcd cannot prove it; test with an external artifact that has both registries
+  declared.
 - `matchDepTypes` values worth knowing: language versions are first-class
   dependencies, enabled by default — pep621 `requires-python`, gomod `golang`
   and `toolchain`, npm `engines`, `rust-toolchain` `toolchain`.
   `{ matchDepTypes: ["requires-python"], enabled: false }` is how to stop one.
   For `github-actions`: `action`, `docker`, `container`, `service`,
-  `github-runner`, `uses-with`, and `workflow` from 44.43.0.
+  `github-runner`, `uses-with`, and `workflow` from 44.43.0. For pnpm
+  workspace files: catalog entries are `pnpm.catalog.<name>`
+  (`pnpm.catalog.default` for the unnamed one), overrides are
+  `pnpm-workspace.overrides` with the literal key as `depName`.
 
 ### GitHub Actions: the repository is the finest grain
 
@@ -196,9 +216,11 @@ crates. Non-crates.io registries also need the **global** option
 
 When `sourceUrl` is missing because the package's own metadata lacks it (no
 `repository` in `package.json` or `Cargo.toml`, no `<scm>` in the POM), fix
-the metadata at the publisher. A name-based exception instead has to be added
-to every consumer and drifts as packages are added; the existing
-`matchSourceUrls` rule works once a release carries the field.
+the metadata at the publisher for packages you own. A name-based exception
+instead has to be added to every consumer and drifts as packages are added; the
+existing `matchSourceUrls` rule works once a release carries the field. For
+packages of others, set `sourceUrl` in a packageRule. It is a normal option, so
+an EARLIER rule can set it and a later `matchSourceUrls` rule then matches.
 
 ## Rule-scoped versus update-type-scoped
 
@@ -208,9 +230,9 @@ blocks. A rule that extends one of them still applies its *other* keys
 (`labels`, `assignees`, `autoApprove`, `reviewers`) to every matched update,
 majors included. Scope the whole rule with `matchUpdateTypes` instead.
 
-Blocks flatten after rules (Merge order 5), so a rule cannot override what a
-block sets for its update type; a team preset's `major: { automerge: false }`
-makes a rule's `automerge: true` inert for majors.
+A block does not protect an update type from rules (Merge order 5): a team
+preset's `major: { automerge: false }` loses against a matching rule that sets
+`automerge: true`.
 
 Keys that only make sense in update-type blocks are also invisible to a
 per-key provenance query; `get_provenance` for `automerge` reports "defaults"
@@ -241,7 +263,7 @@ whatever else the group set. Read the group's body with `get_preset_node`
 first; a resolved `group:jacksonMonorepo` is 20 source URLs plus two keys.
 
 `minimumGroupSize` is valid inside a rule and belongs there; at the root it
-gates every group in the config.
+gates every branch in the config, single updates included.
 
 ## Grouping
 
@@ -254,6 +276,27 @@ gates every group in the config.
 - A group rule scoped `matchUpdateTypes: ["minor","patch"]` leaves majors as
   separate PRs. Two members that happen to have different update types in one
   run split as well.
+- **The same `groupName` is not the same branch.** Group `all` gives
+  `renovate/all`, `renovate/major-all` (unless `separateMajorMinor` is false)
+  and, with `separateMinorPatch`, `renovate/patch-all`. A replacement ignores
+  the group and gets `renovate/<dep>-replacement`. Lock file maintenance is
+  `renovate/lock-file-maintenance`, plus `-<slug>` if its block or a matching
+  rule sets a group. For as few PRs as possible: `separateMajorMinor: false`
+  and no `lockFileMaintenance`; replacements stay separate.
+- **`minimumGroupSize: N` makes a group wait.** It counts the updates in the
+  branch, and each file occurrence counts. With `internalChecksFilter: strict`
+  (default), updates inside the release-age window are removed before the
+  count, unless all are pending. The highest value in the branch applies. Limits:
+  - It gates only the creation of the branch. An existing branch keeps being
+    updated, and ticking the branch in the dashboard bypasses it.
+  - It cannot require specific packages or equal versions.
+  - If N is larger than what can occur together, the PR never opens. A lone
+    major is its own branch and is held too, so scope the rule with
+    `matchUpdateTypes`.
+- To add a setting to an inherited group, write a later rule that sets only the
+  new key: `extends: ["monorepo:x"]`, or
+  `matchJsonata: ["groupName = 'x monorepo'"]` (rcd at 45.44 shows `no-match`
+  for it, see Merge order 5). `matchGroupName` does not exist.
 - Whether a group actually forms depends on the repository's pending updates;
   `simulate_group` answers it for the updates you supply and says so.
 - Which `executionMode: "branch"` tasks a grouped branch runs depends on the
@@ -314,12 +357,12 @@ gates every group in the config.
   the coupled file in `description`. `matchFileNames` is a literal path; a move
   silently un-disables it unless the rule moves too.
 - `ignoreDeps` is a top-level exact-name list; `ignorePaths` is top-level and
-  glob-based; both are already populated by `config:recommended`
-  (`**/node_modules/**`, `**/bower_components/**`, `**/vendor/**`,
-  `**/examples/**`, `**/__tests__/**`, `**/test/**`, `**/tests/**`,
-  `**/__fixtures__/**`). "Renovate ignores my example project" is usually this.
+  glob-based; `config:recommended` fills
+  `ignorePaths` through `:ignoreModulesAndTests` (dependency folders, examples,
+  tests, fixtures; read the list with `get_provenance ignorePaths`, it grows
+  between releases). "Renovate ignores my example project" is usually this.
   `ignorePaths` is not mergeable: a repo's `ignorePaths: ["legacy/**"]`
-  replaces those eight globs (`get_provenance ignorePaths` shows `overwrite`),
+  replaces those globs (`get_provenance ignorePaths` shows `overwrite`),
   so `node_modules` and test fixtures are extracted again. Restate the
   inherited globs next to the new one, or skip the directory with a
   `matchFileNames` + `enabled: false` rule, which still extracts the file
@@ -328,6 +371,104 @@ gates every group in the config.
 - `ignoreDeps: []` inside internal presets is an upstream hack for onboarding
   descriptions, not something to copy (removed in 44.41 in favour of
   `overrideDescription`).
+
+## Which registry is queried
+
+- A non-empty `registryUrls` replaces everything: the default registry, the
+  registries that the manager found in the file, and extra ones such as pip's
+  `--extra-index-url`. In a rule, list every registry still needed.
+- Otherwise Renovate uses `defaultRegistryUrls`, or the default of the
+  datasource, plus the extra ones from the file.
+- The `npm` datasource without `registryUrls` uses `npmrc`.
+- `registryStrategy`: `first` uses one URL (WARN `Excess registryUrls found for
+  datasource lookup - using first configured only`), `hunt` the first that has
+  the package, `merge` all of them.
+- Some datasources accept no custom registry (WARN `Custom registries are not
+  allowed for this datasource and will be ignored`).
+- The registry that was really used is `registryUrl` in the debug record
+  `packageFiles with updates`. rcd runs no lookup, so it cannot show it.
+
+**Mirror for Maven Central.** `registryUrls` in a rule would remove each
+project's own repositories, and `registryAliases` changes only image references
+in maven files. Use the global option instead:
+
+```json
+{
+  "urlReplacements": [
+    {
+      "matchUrlPrefix": "https://repo.maven.apache.org/maven2/",
+      "replaceUrlPrefix": "https://mirror.example.com/maven/"
+    }
+  ]
+}
+```
+
+Limits: 45.43.0 or later, experimental, global self-hosted config only, Maven
+datasource only. Both prefixes end in `/`. An https to http rewrite is refused.
+The rewrite is skipped when a hostRule has credentials for the original host or
+for the mirror. On an older runner say that an upgrade is needed.
+
+**Wrong package looked up.** `overridePackageName` (accepts templates) in a rule
+scoped by `matchManagers` and `matchDatasources`. A custom manager for the same
+file would only add a second update.
+
+## Security updates
+
+For each alert Renovate appends a rule AFTER yours with
+`force: {...vulnerabilityAlerts}`. `force` beats every rule. The defaults count
+too: `groupName: null`, `schedule: []`, `minimumReleaseAge: null`,
+`dependencyDashboardApproval: false`, `rangeStrategy: "update-lockfile"`,
+`vulnerabilityFixStrategy: "lowest"`. Change these keys inside
+`vulnerabilityAlerts`.
+
+1. Arrays are replaced, not appended: `vulnerabilityAlerts.addLabels` drops a
+   rule's `addLabels`. `vulnerabilityAlerts.labels` leaves them.
+2. An OSV alert also sets `allowedVersions` and `versioning`, which replaces
+   yours. A GitHub alert sets neither, so your `allowedVersions` can block the
+   fix.
+3. To keep a variant such as `-jre`, use `versionCompatibility` and remove an
+   `allowedVersions` that matches the suffix (`versioning.md`). Known gap: if
+   the fixed version of the advisory itself has a suffix, the range may exclude
+   the stripped version and no PR appears.
+4. With a locked version, an npm caret range that does not include the fix is
+   written as `^X.0.0`, which can still admit vulnerable versions. Set
+   `vulnerabilityAlerts.rangeStrategy: "bump"`. Without a locked version
+   Renovate already uses `bump`.
+5. Only the affected package is updated, not its group (`groupName: null`).
+6. `osvVulnerabilityAlerts` works on every platform, for datasources with an OSV
+   ecosystem. Platform alerts are read only on GitHub.
+
+## Branch update order and `bumpVersions`
+
+Order in a branch: package file edits (including `bumpVersion`, per upgrade),
+lock files and artifacts, `postUpgradeTasks`, `bumpVersions`, commit.
+
+`bumpVersions` bumps the project's own version with any manager:
+
+```json
+{
+  "bumpVersions": [
+    {
+      "filePatterns": ["package.json"],
+      "matchStrings": ["\"version\":\\s*\"(?<version>[^\"]+)\""],
+      "bumpType": "patch"
+    }
+  ]
+}
+```
+
+- The capture group must be named `version`. Only the first match per
+  `matchStrings` entry and file is replaced.
+- It runs last, so no command sees the new version. A version copied into a lock
+  file (the root package in `uv.lock`) needs its own entry with the same
+  `bumpType`, anchored on the root package.
+- It runs only when the branch changes a package file or an artifact.
+- Identical entries from several upgrades run once; different entries each bump
+  the file. In a grouped PR use one identical entry, with a templated `bumpType`
+  if needed.
+- `bumpVersion` (singular) is implemented for cargo, helmv3, julia, maven, npm,
+  nuget, ocb, pep621, poetry and sbt (45.44.5), more than its
+  `supportedManagers` lists. bun does not implement it.
 
 ## postUpgradeTasks
 
@@ -464,9 +605,30 @@ gates every group in the config.
   `minimumReleaseAgeExclude`), which can disagree with Renovate's; the failure
   is `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`. A companion package published
   minutes after the main one can still fail the lockfile step;
-  `minimumReleaseAgeBuffer` (44.x, default `10 minutes`) exists for that.
+  `minimumReleaseAgeBuffer` (default `30 minutes`) exists for that.
   `vulnerabilityAlerts` defaults to `minimumReleaseAge: null`, so security PRs
   bypass the floor unless you set one there.
+- `minimumReleaseAgeBehaviour` defaults to `timestamp-required`: a release
+  without a timestamp stays pending forever. Debug line: `Marking N release(s)
+  as pending, as they do not have a releaseTimestamp and we're running with
+  minimumReleaseAgeBehaviour=timestamp-required`. No timestamp: docker outside
+  Docker Hub, `java-version`, `rpm`, `deb`, `repology`, `git-tags`, `git-refs`,
+  terraform modules and providers outside registry.terraform.io and
+  registry.opentofu.org.
+  - `timestamp-optional`, scoped to those packages, lets them through with NO
+    wait. Say so in the reply.
+  - To keep a real wait, define a `customDatasources` entry whose
+    `releaseTimestamp` comes from a registry you control, and point the rule at
+    it with `overrideDatasource` and `registryUrls`.
+  - A digest update carries no timestamp on its branch, so
+    `renovate/stability-days` can stay pending. Use `timestamp-optional` on
+    `matchUpdateTypes: ["digest"]`.
+- Newer versions still waiting appear in the `Pending` column of the PR.
+  `config:recommended` removes the column for major, minor and patch updates of
+  go, maven, npm, nuget, packagist, pypi and rubygems through
+  `mergeConfidence:age-confidence-badges`. A later rule with `prBodyColumns`
+  restores it. `commitMessageSuffix` with `{{{displayPending}}}` also shows it
+  in the PR title and the dashboard entry.
 - `extends: ["global:x"]` in a repo config is the hard error `you cannot extend
   from "global:" presets in a repository config's "extends"`. Inside a rule
   write `extends` as an array; a bare string is flagged `Config migration

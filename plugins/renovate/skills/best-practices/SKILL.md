@@ -39,18 +39,22 @@ No MCP: `npx -y @renovate-config-debugger/cli digest|validate|provenance|docs`.
    only if nothing earlier in the chain sets the opposite; `:automergeDisabled`,
    `:enableRenovate`, `:renovatePrefix` and about a dozen more built-ins are
    pure reset-to-default presets. Say "no-op unless something upstream set
-   X", not "redundant". Update-type blocks flatten **after** rules: a preset's
-   `major: { automerge: false }` beats any rule's `automerge: true`, and
-   `get_provenance` cannot see inside blocks — `simulate` can.
+   X", not "redundant". Renovate applies the rules, then the update-type
+   block, then the rules again: a matching rule's `automerge: true` beats a
+   preset's `major: { automerge: false }`, so that rule **does** automerge
+   majors. rcd at 45.44 reports the block value in this case, which is wrong;
+   when `simulate` lists a key under `flattened.merged` that a matched rule
+   also sets, trust the rule. `get_provenance` cannot see inside blocks.
 4. **Simulate the risky paths.** Anything that automerges: read
    `reference/automerge-gates.md` first, then `simulate` the update types the
    rule's `description` claims and excludes. The check is "does what the
    description says", not "never automerges majors" — deliberate
-   `matchJsonata: ["isBreaking = true"]` automerge exists. `simulate` cannot
-   evaluate `matchJsonata` (it reports `no-match` with `readFields: []` for
-   every update type), so `automerge: false` from such a run is a false
-   negative: fall back to `get_provenance automerge` plus the rule text, or a
-   real `renovate --dry-run`, and label the finding a hypothesis. Anything
+   `matchJsonata: ["isBreaking = true"]` automerge exists. `simulate`
+   evaluates `matchJsonata`, but a field you left out gives a plain
+   `no-match` (`readFields` is always `[]`): set every field the expression
+   reads (`isBreaking`, …) and run one control dependency that must match. A
+   field the dep schema refuses, or a value that an earlier rule sets, cannot
+   be proven this way; label that finding a hypothesis. Anything
    that disables: `simulate` a dependency that must stay enabled. Anything
    that groups: `simulate_group` the members. A `pinDigests: false`
    exemption: `simulate` with `updateType: "pinDigest"`. A release-age

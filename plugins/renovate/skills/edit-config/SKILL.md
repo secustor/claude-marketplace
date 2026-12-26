@@ -9,8 +9,8 @@ description: Edit, write or migrate a Renovate config (renovate.json/.json5, .re
 
 - Edit against the resolved config, not the file: `extends` adds ~1,100
   presets and ~700 `packageRules` before the repo's own rules, which land
-  last; options nest in update-type blocks that flatten after the rules;
-  deprecated syntax is rewritten silently before validation.
+  last; update-type blocks (`major: {…}`) are merged between two passes over
+  the rules; deprecated syntax is rewritten silently before validation.
 - Prove every edit with a simulation before and after; a diff proves nothing.
 - Take option semantics from `get_option_docs` for the pinned version. They
   change between releases, and a shallow read of `renovate-schema.json` misses
@@ -33,13 +33,35 @@ description: Edit, write or migrate a Renovate config (renovate.json/.json5, .re
 
 ## The loop
 
-Find the files (1) -> `run_config` + `get_provenance` on the current text (2)
+Classify the question and find the files (1) -> `run_config` + `get_provenance` on the current text (2)
 -> decide where the change lives (3) -> write it (4) -> `run_config` +
 `compare_simulations` + validator on the edited text (5) -> hand over with
 evidence (6). Write nothing before step 2 has returned `accepted: true` with a
 clean `stageStatus.preset`, unless fixing that is the edit.
 
-### 1. Find every file that is in play
+### 1. Classify the question, then find every file in play
+
+- **Which rule, preset or value applies**: `run_config`, `get_provenance`,
+  `simulate`.
+- **A dependency never gets a PR**: run `extract_deps` on the real file before
+  looking at rules, then name the stage that fails (`reference/debugging.md`,
+  "A dependency never gets a PR"). packageRules, `rangeStrategy`,
+  `constraints` and `ignoreDeps` act after extraction and cannot create a
+  dependency. rcd at 45.44 answers `no-deps` for every `pnpm-workspace.yaml` and
+  `.yarnrc.yml` although Renovate reads their catalogs: that proves nothing.
+- **Lookup results, `lockedVersion`, release notes, lock file or artifact
+  errors, branch or PR creation, platform behaviour**: rcd runs none of these.
+  Use `run_config` once to rule out config causes, then reason from the user's
+  log, lock file and the option docs. A changed option value does not prove
+  that the symptom is fixed.
+
+Valid answers include: no option does this; this looks like a Renovate or
+platform defect; a newer version fixes it; only the operator of the runner can
+change it (`globalOnly`). Say it in the first sentence, then look for a config
+workaround and label it as one, with its side effect. Never invent an option.
+Give the most specific cause the user's files support, marked as an inference.
+Do not search the disk for Renovate's source; it is there only when the
+workspace has `node_modules/renovate`.
 
 Renovate reads the first hit from `renovate.json`, `renovate.json5`,
 `.github/renovate.json[5]`, `.gitlab/renovate.json[5]`, `.renovaterc`,
@@ -56,8 +78,9 @@ Renovate reads the first hit from `renovate.json`, `renovate.json5`,
   needs goes into the shared preset, not into one consumer; a consumer's own
   file should end up as `$schema` + `extends`, with local `packageRules` only
   for a repo-specific reason.
-- Find the runner's pinned Renovate version (its `package.json`, or the CI
-  validator's pin). It decides which options and managers exist.
+- Find the runner's Renovate version (its `package.json`, the CI validator's
+  pin, or the user's log). It decides which options, presets and managers
+  exist.
 
 Stop and ask before editing when:
 
@@ -84,6 +107,20 @@ sets it today (a preset, the repo, a default) and whether it concatenates
 overrides (scalars, `schedule`). A value that is "not set" may be set inside an
 update-type block or a manager block — `get_provenance` cannot see those;
 `simulate` a dependency to find out.
+
+Compare the user's version with `renovateVersion` in the answer:
+
+- The user's version is older and rcd does not reproduce a validation error,
+  warning or extraction result: it was probably fixed later. Say so first,
+  recommend the upgrade, keep the config, and label it an inference. This does
+  not apply to what rcd never runs (lookups, lock files, release notes,
+  branches).
+- It worked for the user before the upgrade: call it a likely regression.
+  Pinning the last working version is the temporary alternative.
+- Do not extend a preset or use an option that the user's version may lack.
+  Copy the preset's rule body (`get_preset_node`) into `packageRules`, name the
+  preset that replaces it after an upgrade, and state the risk first. Never say
+  when something was added without evidence.
 
 Fix `accepted: false` and preset errors first. A rejected config runs nothing
 (Renovate raises the "Action Required: Fix Renovate Configuration" issue and
@@ -113,6 +150,14 @@ opens no branches); any reasoning about behaviour on top of it is void.
 | a version in a Dockerfile, workflow or script | `customManagers:dockerfileVersions` or `:githubActionsVersions`; `# renovate:` marker above the variable | a hand-written regex manager or marker |
 | tidy or dedupe after an update | `postUpdateOptions` (`gomodTidy`, `npmDedupe`, `pnpmDedupe`) | a `postUpgradeTasks` shell recipe running the same command |
 | a tool for a `postUpgradeTasks` recipe | `installTools: { node: {} }` plus the version in the rule's `constraints` | a version inside the `installTools` value; relying on what CI installs |
+| release notes for one package that shows none | `sourceUrl` in a rule, plus `extractVersion` with an OPTIONAL prefix if the release tags have one (`^(?:name/)?(?<version>.+)$`) | a mandatory prefix (it removes all updates); `sourceDirectory`, `fetchChangeLogs` or a token alone |
+| grouped updates that wait for each other | `minimumGroupSize: N` on the group rule, N = number of expected updates (each file occurrence counts) | changing the datasource or versioning |
+| one more setting on an inherited group | a later rule with `extends: ["monorepo:x"]` or `matchJsonata: ["groupName = 'x monorepo'"]` that sets only the new key | `matchGroupName` (does not exist) |
+| bump the project's own version with each dependency PR | `bumpVersions` with `filePatterns`, `matchStrings` (group named `version`) and `bumpType` | `bumpVersion` for a manager that does not implement it (bun); `postUpgradeTasks` |
+| Maven Central through a mirror, keeping each project's own repositories | global `urlReplacements` (>= 45.43.0, self-hosted, Maven datasource only), and remove the rule that sets `registryUrls` | `registryUrls` in a rule (replaces the whole list); `registryAliases` (for maven only image references) |
+| query a private feed | a rule with `matchDatasources` and `registryUrls`, listing every registry still needed | assuming that the default registry is still queried |
+| look up another package name | a rule with `overridePackageName`, scoped by `matchManagers` and `matchDatasources` | a custom manager |
+| versions with a suffix, date or name prefix | see "Versioning recipes" below | `allowedVersions` to select a variant |
 | an org-wide setting | the shared preset every repo extends | the same lines copied into each repo |
 
 Before writing any `match*` list with more than one entry, a `*`, a `/…/`
@@ -120,6 +165,26 @@ regex or a `!`, read `reference/string-patterns.md` (recognition and
 combination rules, a negation over an enumeration, a glob over a regex).
 `reference/matchers-and-rules.md` has the semantics of each matcher; read it
 before combining matchers or touching an update-type block.
+
+#### Versioning recipes
+
+Match the name exactly as `extract_deps` reports it, and add
+`matchCurrentValue` when only some versions have the format. Details and
+limits: `reference/versioning.md`.
+
+- Numeric packaging suffix (`2.14.0-1`):
+  `"versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)$"`.
+  Not semver: there the suffix is a pre-release and `ignoreUnstable` drops it.
+- Dated codename tag (`trixie-20261020`):
+  `"versioning": "regex:^(?<compatibility>[a-z]+)-(?<major>\\d{4})(?<minor>\\d{2})(?<patch>\\d{2})$"`.
+  Never all 8 digits in `major`: across New Year the difference exceeds
+  `maxMajorIncrement` (500).
+- Variant suffix outside Docker (`-jre`, `-android`):
+  `"versionCompatibility": "^(?<version>.+)-(?<compatibility>jre|android)$"`.
+  Not `allowedVersions`: the suffix is stripped first, so `/-jre$/` rejects
+  every release.
+- Release tag with a name prefix (`@scope/name@2.6.11`, the file holds
+  `2.6.11`): `"extractVersion": "^(?:@scope/name@)?(?<version>.+)$"`.
 
 ### 4. Write the edit
 
@@ -146,12 +211,43 @@ before combining matchers or touching an update-type block.
   `renovate.json`, inherited config and `globalExtends` take only the absolute
   form. Full rules: `reference/preset-repos.md`.
 
-### Facts that change the edit (verified 44.x; `reference/gotchas.md` has the rest)
+### Facts that change the edit (verified 44.x to 45.44; `reference/gotchas.md` has the rest)
 
 - Repo `packageRules[0]` lands at merged index ~713 under `config:recommended`;
   later rules win per key.
-- Update-type blocks (`minor: {…}`, `major: {…}`) flatten after the rules: a
-  preset's `major: { automerge: false }` beats a rule's `automerge: true`.
+- Order per update: packageRules, then the update-type block, then
+  packageRules again. A matching rule that sets a key directly beats the block
+  for that key, also when the block comes from a preset or sits in the same
+  rule. The block wins only over top-level values. So a rule's
+  `automerge: true` DOES automerge majors despite `major: { automerge: false }`;
+  to keep majors out, put `matchUpdateTypes: ["!major"]` on the rule. rcd at
+  45.44 reports the block value here, which is wrong.
+- The same `groupName` is not the same branch. Majors get `major-<slug>` unless
+  `separateMajorMinor` is false. A replacement always gets its own branch. Lock
+  file maintenance never joins the group branch.
+- Order in a branch: package file edits (including `bumpVersion`), lock files
+  and artifacts, `postUpgradeTasks`, `bumpVersions`, commit. No command sees the
+  version that `bumpVersions` writes, so a copy of it in a lock file needs its
+  own `bumpVersions` entry.
+- Security updates override your rules. For each alert Renovate appends a rule
+  after yours with `force: {...vulnerabilityAlerts}`, defaults included
+  (`groupName: null`, `schedule: []`, `minimumReleaseAge: null`,
+  `rangeStrategy: "update-lockfile"`, lowest fixed version). Change these keys
+  inside `vulnerabilityAlerts`, not in a rule. An OSV alert also replaces your
+  `allowedVersions` and `versioning`; a GitHub alert does not, so your
+  `allowedVersions` can block the fix.
+- `allowedVersions` is one value: a later rule replaces the earlier one,
+  including a limit from a preset (`workarounds:javaLTSVersions`). Read the
+  current value with `simulate` first. Prefer `/regex/`: with `regex:`
+  versioning a range such as `<2.17` can silently drop every release.
+- Pending forever usually means that the release has no timestamp:
+  `minimumReleaseAgeBehaviour` defaults to `timestamp-required`. Docker outside
+  Docker Hub, `java-version`, `rpm`, `deb`, `repology`, `git-tags`, `git-refs`
+  and private terraform registries give none. Scope `"timestamp-optional"` to
+  those packages. They then get NO wait, and the reply must say so.
+- Newer versions still waiting appear in the PR's Pending column.
+  `config:recommended` removes that column for go, maven, npm, nuget, packagist,
+  pypi and rubygems; a later rule with `prBodyColumns` restores it.
 - `github-actions` names are always `owner/repo`; a URL or workflow path in
   `matchPackageNames` matches nothing.
 - `pinDigests: false` stops future pins only; merge the exemption before
@@ -168,7 +264,23 @@ before combining matchers or touching an update-type block.
 
 `run_config` the edited text. Proceed only when `accepted` is true with
 `stageStatus.preset` clean and every new warning intended; otherwise return to
-step 4. Then:
+step 4.
+
+`compare_simulations` shows that a value is set, not that Renovate uses it.
+Check that before you rely on an option:
+
+1. `supportedManagers` does not list the manager from `extract_deps`: do not
+   assume that the option works. The list can be incomplete, so read the option
+   docs and look for a sibling option (`search: true` matches names only; also
+   try the plural and related words).
+2. The manager is listed: read what the option does for that manager. Being
+   listed does not prove this use.
+3. The config already uses an option for this purpose: extend it. Do not replace
+   it with `postUpgradeTasks`, or anything else that needs the self-hosted
+   config, unless nothing else works.
+4. No option is known to work: say so and write no speculative edit.
+
+Then:
 
 - **`compare_simulations`** (`runId` before, `runIdB` after) with a dependency
   that *should* change, and a second one that *must not*. Set the fields the
@@ -190,46 +302,44 @@ step 4. Then:
   `LOG_LEVEL=debug renovate --dry-run=extract` in a clone; recipes in
   `reference/custom-managers.md`. A typo in a group name (`datasoure=`)
   extracts nothing and reports nothing.
-- **`matchJsonata`** rules cannot be simulated: the clause comes back
-  `no-match` with `readFields: []`. Do not report a verdict for them; report
-  the limitation and prove on a real PR.
+- **`matchJsonata`**: `simulate` evaluates it with Renovate's own matcher over
+  the config plus the dep fields you pass. `readFields` is always `[]`, so a
+  field you left out gives a plain `no-match`, not `no-input`. Set every field
+  the expression reads and run one control dependency that must match. A field
+  that the dep schema refuses (`registryUrl`) cannot be proven this way; say so.
+  Values set by an earlier rule (`groupName`, overridden names) are not visible
+  in rcd at 45.44; Renovate does see them.
 - A `pinDigests: false` exemption is proven with `updateType: "pinDigest"`
   (`manager: "github-actions"`, `packageName: "Owner/repo"`), reading
   `pinDigests` in the result.
 - A migration or cleanup must compare `identical`; anything else means the
   edit changed behaviour, so return to step 4.
-- Finish with the CLI validator on the pinned version (Tools, above). It is
-  necessary, not sufficient: it never fetches top-level `extends`, accepts
+- With a shell, finish with the CLI validator on the pinned version (Tools,
+  above). Without one, skip it: `run_config` has already run Renovate's
+  validation for its own version. Do not list it as missing; mention only a
+  version difference. It is not sufficient on its own: it never fetches top-level `extends`, accepts
   relative refs anywhere, and checks no enum values (`reference/validation.md`).
 
-### 6. Hand it over
+### 6. Apply it and hand it over
 
-In this order:
+If the user wants a behaviour changed and the config file is in the workspace,
+write the edit once `run_config` accepts it and `simulate` shows that it
+applies. "Is there anything I can change" and "how do I stop X" count. Give only
+a snippet when the user asks purely for an explanation, when the edit loosens a
+safety control, or when the file is not present.
 
-1. One verdict sentence: "Minor and patch updates of `@types/*` now automerge;
-   `@types/node` and every major still open a PR."
-2. The diff.
-3. Evidence: the Renovate version that resolved it; before/after
-   `compare_simulations` verdicts and the dependency fields each simulation
-   had; the CLI validator result on the pinned version; any preset node that
-   could not be fetched; every claim the tools could not prove (a
-   `matchJsonata` rule, a regex manager).
-4. Counts in context: "734 rules: 1 yours, 733 from `local>org/renovate-config`".
+Reply in this order:
 
-State what is true for this config; `get_provenance` already answered "if the
-preset sets X". Claim only checks you ran.
+1. The direct answer or what changed: "Minor and patch updates of `@types/*`
+   now automerge; `@types/node` and every major still open a PR."
+2. The root cause in one sentence, and whether this is a workaround for a
+   Renovate limitation.
+3. The version risk, if the user's version differs from the one rcd used.
+4. The diff. Quote `matchStrings` exactly or point to the file. Never print a
+   shortened config with placeholders.
+5. At most three lines on what was proven (Renovate version, dependency used),
+   what was not, and what to watch. A regex manager that was not run against the
+   real file and a preset that could not be fetched belong here.
 
-Before you hand over:
-
-- [ ] `run_config` on the edited text: `accepted: true`, `stageStatus.preset`
-      clean, new warnings intended
-- [ ] `compare_simulations` on one dependency that must change and one that
-      must not, with every field the matchers read set
-- [ ] a grouping edit: `simulate_group` run
-- [ ] a custom manager: extraction proven against the real file, or declared
-      unproven
-- [ ] a `matchJsonata` rule: declared unprovable by simulation
-- [ ] a migration or cleanup: verdict `identical`
-- [ ] CLI validator run on the pinned Renovate version
-- [ ] verdict sentence first, counts in context, no check claimed that was
-      not run
+State what is true for this config. Put counts in context ("734 rules: 1 yours,
+733 from `local>org/renovate-config`"). Claim only checks you ran.

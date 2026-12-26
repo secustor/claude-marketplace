@@ -30,6 +30,69 @@ the whole repository (`validation.md`, "Whole-repo extraction");
 `gh issue view <dashboard> --json body` to read the dashboard as Renovate wrote
 it.
 
+## A dependency never gets a PR
+
+Run `extract_deps` on the real file before looking at rules. Then say which
+stage fails.
+
+1. **No manager reads the file.**
+   - The path does not match: set `managerFilePatterns` in that manager's block
+     (added to the defaults).
+   - The manager is off by default (`azure-pipelines`, `git-submodules`, `nix`,
+     `pre-commit`): set `enabled: true` in its block.
+   - `argocd`, `cdnurl`, `crossplane`, `glasskube`, `helmsman`, `kubernetes`,
+     `ocb`, `pep723`, `pip-compile`, `sveltos` and `tekton` match nothing until
+     you configure `managerFilePatterns`.
+2. **The manager reads the file but the entry is missing.** This is a gap in
+   the manager. Rules, `rangeStrategy`, `constraints` and `ignoreDeps` act after
+   extraction and cannot create a dependency. Start the reply with "Renovate's
+   <manager> manager does not extract <X>; no config option enables it", then
+   offer a workaround (a custom manager) with its cost.
+3. **The row has a `skipReason`.** Name it. `unknown-registry` can be fixed with
+   `registryUrls` or `registryAliases`, `unversioned-reference` by adding a
+   version. The table above has the others.
+4. **The row is clean.** `simulate` it. If no rule blocks it, suspect the
+   lookup, which rcd does not run: ask for the debug log.
+
+Limits of `extract_deps` (rcd at 45.44):
+
+- `unsupported-manager`: call the cause unverified and do not infer from the
+  empty result.
+- `pnpm-workspace.yaml` and `.yarnrc.yml` always give `no-deps`, although
+  Renovate reads catalogs and, for pnpm, overrides.
+- Every manager that claims a file is listed, but Renovate can discard one.
+  poetry replaces pep621 for the same `pyproject.toml`; if pep621 has its own
+  lock file, pep621 stays and poetry is discarded. bun and deno replace npm the
+  same way. A rule on the discarded manager matches nothing in that file.
+
+## A PR shows no release notes
+
+rcd cannot fetch notes. Renovate works in this order:
+
+1. No `sourceUrl`, `currentVersion` or `newVersion`, or both versions equal (a
+   digest-only update of a floating tag): no notes at all. Docker takes
+   `sourceUrl` from the image labels `org.opencontainers.image.source` or
+   `org.label-schema.vcs-url`. A github.com source needs a github.com token
+   when Renovate runs on another platform.
+2. A changelog file in the repository is tried first. `sourceDirectory` says
+   where to look for that file and does nothing for release tags.
+3. Then the releases. A tag matches as
+   `<packageName or depName>[@_/-]v?<version>` (a path prefix is allowed), as
+   `<version>`, as `v<version>`, or as the git ref. Only for names that start
+   with a registry host, the name without the host and its last segment are
+   tried too.
+4. Otherwise `extractVersion` runs on each tag and must give exactly the
+   version. The same regex also filters the registry versions, and what it does
+   not match is dropped. So make the prefix optional:
+   - Module in a monorepo, tags `name/v1.2.3`:
+     `^(?:name/)?(?<version>v\d+\.\d+\.\d+.*)$`
+   - Image tag `1.7`, release tag `name/1.7.0`:
+     `^(?:name/)?(?<version>\d+\.\d+)(?:\.0)?$`
+
+`changelogUrl` only adds a link. Prove that both values are set with
+`simulate`, run the regex over real tags and real registry versions, and call
+the rest unproven until a PR exists.
+
 ## Debug-log recipes
 
 `LOG_LEVEL=debug LOG_FILE=<path>` as environment variables (not config keys:
@@ -129,9 +192,13 @@ run and a stale preset there is not a cache problem.
   lives.
 - `treeSummary.duplicates` above zero: see `matchers-and-rules.md`, Merge
   order 3.
-- `simulate` cannot evaluate `matchJsonata` (returns `no-match` with
-  `readFields: []`), so `isBreaking`-based automerge rules cannot be proven by
-  simulation; say so instead of reporting them as non-matching.
+- `simulate` evaluates `matchJsonata`, but `readFields` is always `[]`: a field
+  you left out gives a plain `no-match`, not `no-input`. Set every field the
+  expression reads and run one control dependency that must match.
+- `simulate` at 45.44 applies the rules once and matches them against the
+  initial input. It reports the value of an update-type block where Renovate
+  keeps the value of a matching rule, and it misses values that an earlier rule
+  set (`matchers-and-rules.md`, Merge order 5).
 - `extract_deps` finds which **built-in** managers claim a file and cannot run
   a `customType: regex` manager.
 - Option semantics come from `get_option_docs`, not from a shallow read of
@@ -260,10 +327,12 @@ the fix.
   set found on any member and warns about the rest; from 44.249.1 every
   distinct set runs once, in upgrade order, so each rule carries only its own
   commands (`matchers-and-rules.md`, Grouping).
-- **mise lock files.** `lockFileMaintenance` on `mise.lock` runs
-  `mise lock --bump`, which can execute repository-defined scripts, so it is
-  gated: add `"mise"` to the global `allowedUnsafeExecutions`, or a committed
-  `mise.lock` is never refreshed.
+- **mise lock files.** `mise lock` runs for updates and for
+  `lockFileMaintenance` (there with `--bump`). Without `"mise"` in the global
+  `allowedUnsafeExecutions` it runs with `MISE_SAFE=1` on mise 2026.7.12 or
+  newer. On an older mise it is skipped with the WARN `` `mise lock` requires
+  either `mise` in `allowedUnsafeExecutions`, or a mise version that supports
+  safe mode `` and `mise.lock` stays as it is.
 - **cargo.** `rangeStrategy: auto` is `update-lockfile` (or `widen` when the
   value contains `<`); a dep with no `Cargo.lock` entry ends as
   `skipReason: invalid-value` (`No currentVersion or lockedVersion found`).

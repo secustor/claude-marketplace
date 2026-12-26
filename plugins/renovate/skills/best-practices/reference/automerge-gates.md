@@ -391,8 +391,10 @@ mise.lock
    `automergeType: pr`.
 5. `DIRTY` → conflict; rebase.
 6. Only now the config. `get_provenance automerge`; `simulate` the update
-   type. `simulate` cannot evaluate `matchJsonata` — on 44.42.1 it reports
-   the clause `no-match` with `readFields: []` for every update type, minor
-   and patch included — so `finalDependencyConfig.automerge: false` from such
-   a run is a false negative, not proof. Read the rule, or run
-   `LOG_LEVEL=debug renovate --dry-run=lookup` and inspect the update object.
+   type. `simulate` evaluates `matchJsonata`, but a field you left out gives a
+   plain `no-match`: set every field the expression reads and run a control
+   dependency that must match. An `automerge: false` that comes from an
+   update-type block (`flattened.merged`) is wrong when a matching rule sets
+   `automerge: true`; Renovate keeps the rule's value. When in doubt read the
+   rule, or run `LOG_LEVEL=debug renovate --dry-run=lookup` and inspect the
+   update object.
