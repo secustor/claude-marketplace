@@ -219,9 +219,9 @@ Optional keys: `packageName=`, `versioning=`, `extractVersion=`,
 for a `cargo install cargo-index@$CARGO_INDEX_VERSION --locked` step). Every
 hard-coded tool version in a workflow or composite action without a marker is
 a review finding. It **never touches `uses:` lines**: the SHA + `# vX.Y.Z`
-pair is the github-actions manager's own replace template. `extract_deps`
-cannot run regex managers — prove a marker by running the preset's
-`matchStrings` against the file, or `renovate --dry-run=extract`.
+pair is the github-actions manager's own replace template. Prove a marker:
+`run_config` a config that extends the preset, `extract_deps` with that `runId`
+on the file, then `simulate` with the row's `dep`.
 
 ## `actions.lock`
 

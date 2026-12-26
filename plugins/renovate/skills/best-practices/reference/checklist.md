@@ -259,8 +259,7 @@ until those recipes have been run.
   other key in that rule (`labels`, `assignees`, `autoApprove`) still applies
   to majors. A preset's `major: { automerge: false }` does not protect you: a
   matching rule's `automerge: true` beats it, and majors automerge. Use
-  `["!major"]` on the rule. (high) Verify: read the rule; `simulate` in rcd at
-  45.44 wrongly reports the block value for this case.
+  `["!major"]` on the rule. (high) Verify: `simulate` a major.
 - **Automerge does what its `description` says.** A rule with
   `automerge: true`, a broad matcher and neither `matchUpdateTypes` nor
   `matchJsonata` is a finding unless the description says majors are intended
@@ -269,7 +268,7 @@ until those recipes have been run.
   `simulate` evaluates `matchJsonata`, but a field you left out gives a plain
   `no-match`: set every field the expression reads (`isBreaking`, …) and run a
   control dependency that must match. Label the finding a hypothesis when the
-  dep schema refuses the field or an earlier rule supplies the value. (high)
+  dep schema refuses the field. (high)
 - **No `automerge: false` rules that restate the default**, no
   `platformAutomerge: false` beside `automerge: false`, no alias presets whose
   body is a single `extends`. (low)
@@ -388,9 +387,8 @@ until those recipes have been run.
   `customManagers:*` presets with a `# renovate:` marker on the line above the
   `_VERSION` value, then a regex manager copied from the upstream marker
   regex. Every hard-coded tool version in CI without a marker is a finding.
-  `extract_deps` finds which built-in managers claim a file; it cannot run a
-  `customType: regex` manager — prove those by running the `matchStrings`
-  against the real file or with `renovate --dry-run=extract`
+  Prove one: `run_config`, `extract_deps` with that `runId` on the real file,
+  then `simulate` with the row's `dep`
   (`../../edit-config/reference/custom-managers.md`). (medium)
 - **`postUpgradeTasks` tolerate drift and cover the whole group.** A command
   that fails on an unrelated snapshot turns every bump into a
@@ -503,7 +501,7 @@ Detail in `../../edit-config/reference/preset-repos.md`.
 | `matchPackageNames: ["*", "!gradle"]`                                                               | validation error on current Renovate                                                                                                    | `["!gradle"]`                                                                                |
 | `extends: ["group:jackson"]` inside a rule                                                          | warning; nested `packageRules`; works via migration side effect; duplicate                                                              | `extends: ["monorepo:jackson"]` + `groupName` + `matchUpdateTypes`                           |
 | `extends: [":automergeMinor"]` + `labels` in one rule                                               | labels on majors too                                                                                                                    | `matchUpdateTypes: ["minor","patch"]` on the rule                                            |
-| `automerge: true` on a rule under a preset's `major: { automerge: false }`                          | the rule wins, because rules run again after the block: majors automerge (rcd at 45.44 wrongly shows `false`)                           | `matchUpdateTypes: ["!major"]` on the rule if that is not intended                           |
+| `automerge: true` on a rule under a preset's `major: { automerge: false }`                          | the rule wins, because rules run again after the block: majors automerge                                         | `matchUpdateTypes: ["!major"]` on the rule if that is not intended                           |
 | `automerge: false` rule restating the default; `platformAutomerge: false` beside `automerge: false` | no-op                                                                                                                                   | delete                                                                                       |
 | `matchUpdateTypes: ["lockFileMaintenance"]` rule                                                    | overrides `:maintainLockFilesWeekly` instead of composing                                                                               | top-level `lockFileMaintenance: {…}`                                                         |
 | `matchUpdateTypes` + `rangeStrategy` in one rule                                                    | refused: `packageRules cannot combine both matchUpdateTypes and rangeStrategy`                                                          | two rules                                                                                    |

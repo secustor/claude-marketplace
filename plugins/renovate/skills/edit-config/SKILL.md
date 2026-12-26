@@ -23,7 +23,7 @@ description: Edit, write or migrate a Renovate config (renovate.json/.json5, .re
   `mcp__plugin_renovate-config-debugger_rcd__<tool>`; this skill uses the short
   names. Call `run_config` first; every other tool takes its `runId`.
 - Without MCP:
-  `npx -y @renovate-config-debugger/cli <validate|digest|provenance|simulate|compare|group|docs> --format json`
+  `npx -y @renovate-config-debugger/cli <validate|digest|provenance|simulate|compare|group|extract|docs> --format json`
   gives the same answers.
 - CLI validator (Node 24):
   `npx -y -p renovate@<pinned> renovate-config-validator --strict --no-global <file>`.
@@ -43,12 +43,12 @@ clean `stageStatus.preset`, unless fixing that is the edit.
 
 - **Which rule, preset or value applies**: `run_config`, `get_provenance`,
   `simulate`.
-- **A dependency never gets a PR**: run `extract_deps` on the real file before
-  looking at rules, then name the stage that fails (`reference/debugging.md`,
+- **A dependency never gets a PR**: run `extract_deps` on the real file, with
+  the `runId` so that the config's managers and paths apply, before looking at
+  rules. Then name the stage that fails (`reference/debugging.md`,
   "A dependency never gets a PR"). packageRules, `rangeStrategy`,
   `constraints` and `ignoreDeps` act after extraction and cannot create a
-  dependency. rcd at 45.44 answers `no-deps` for every `pnpm-workspace.yaml` and
-  `.yarnrc.yml` although Renovate reads their catalogs: that proves nothing.
+  dependency.
 - **Lookup results, `lockedVersion`, release notes, lock file or artifact
   errors, branch or PR creation, platform behaviour**: rcd runs none of these.
   Use `run_config` once to rule out config causes, then reason from the user's
@@ -68,7 +68,7 @@ Find the user's symptom first. The row is the answer; the named section in
 | packages that belong together come as separate PRs | no group rule matched; `monorepo:*` presets match only on `sourceUrl`, which the package may lack | a rule with `matchPackageNames` and `groupName`, or one that sets `sourceUrl` to the exact URL in the preset |
 | a grouped PR opens before all members are ready | the group does not wait by default | `minimumGroupSize: N` on the group rule, N = number of expected updates (each file occurrence counts). Not: another datasource or versioning |
 | wrong or no update for a version with a suffix, date or prefix | the versioning reads it as a pre-release or as another variant | "Versioning recipes" below. Not: `allowedVersions` |
-| a release stays pending forever | it has no timestamp, and `minimumReleaseAgeBehaviour` is `timestamp-required`. None from: Docker outside Docker Hub, `java-version`, `rpm`, `deb`, `repology`, `git-tags`, `git-refs`, private terraform registries | `"timestamp-optional"` for those packages only. They then get NO wait; say so |
+| a release stays pending forever | it has no timestamp, and `minimumReleaseAgeBehaviour` is `timestamp-required`. `get_datasource_facts` says whether the datasource has timestamps, and for which registries | `"timestamp-optional"` for those packages only. They then get NO wait; say so |
 | a security PR ignores the group, the schedule or the variant | each alert adds a rule after yours with `force` | set the key inside `vulnerabilityAlerts`; keep a variant with `versionCompatibility` |
 | lookups bypass the mirror or proxy | a manager or the default registry supplies the URL | Maven Central: global `urlReplacements` (>= 45.43.0, self-hosted). Other registries: `registryUrls` in a rule, which replaces the whole list. Not: `registryAliases` for maven (only image references) |
 | `no-result`, or "External host error causing abort" | registry answer, not a config error; rcd does no lookups | read the debug line before it: 404, unauthorized or connection. `hostRules` for credentials; an abort is a 429 or 5xx (`debugging.md`, "Lookup failures") |
@@ -83,8 +83,8 @@ platform defect; a newer version fixes it; only the operator of the runner can
 change it (`globalOnly`). Say it in the first sentence, then look for a config
 workaround and label it as one, with its side effect. Never invent an option.
 Give the most specific cause the user's files support, marked as an inference.
-Do not search the disk for Renovate's source; it is there only when the
-workspace has `node_modules/renovate`.
+Do not search the disk for Renovate's source: `search_renovate_source` searches
+the version rcd uses. Cite version and file.
 
 Renovate reads the first hit from `renovate.json`, `renovate.json5`,
 `.github/renovate.json[5]`, `.gitlab/renovate.json[5]`, `.renovaterc`,
@@ -131,7 +131,8 @@ overrides (scalars, `schedule`). A value that is "not set" may be set inside an
 update-type block or a manager block — `get_provenance` cannot see those;
 `simulate` a dependency to find out.
 
-Compare the user's version with `renovateVersion` in the answer:
+Pass the user's Renovate version as `targetVersion`: `versionGaps` names options
+and presets of the config that it lacks. Compare it with `renovateVersion`:
 
 - The user's version is older and rcd does not reproduce a validation error,
   warning or extraction result: it was probably fixed later. Say so first,
@@ -195,8 +196,8 @@ before combining matchers or touching an update-type block.
 #### Versioning recipes
 
 Match the name exactly as `extract_deps` reports it, and add
-`matchCurrentValue` when only some versions have the format. Details and
-limits: `reference/versioning.md`.
+`matchCurrentValue` when only some versions have the format. Prove the result with
+`check_versions`. Details and limits: `reference/versioning.md`.
 
 - Numeric packaging suffix (`2.14.0-1`):
   `"versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)$"`.
@@ -241,8 +242,7 @@ limits: `reference/versioning.md`.
   for that key, also when the block comes from a preset or sits in the same
   rule. The block wins only over top-level values. So a rule's
   `automerge: true` DOES automerge majors despite `major: { automerge: false }`;
-  to keep majors out, put `matchUpdateTypes: ["!major"]` on the rule. rcd at
-  45.44 reports the block value here, which is wrong.
+  to keep majors out, put `matchUpdateTypes: ["!major"]` on the rule.
 - The same `groupName` is not the same branch. Majors get `major-<slug>` unless
   `separateMajorMinor` is false. A replacement always gets its own branch. Lock
   file maintenance never joins the group branch.
@@ -292,7 +292,9 @@ More: `reference/debugging.md`, "Self-hosted runner notes".
 
 ### 5. Resolve after, then prove
 
-`run_config` the edited text. Proceed only when `accepted` is true with
+Read the saved file back and `run_config` exactly that text, again after every
+later edit: a lost space in a template or regex is still valid config, so
+nothing else reports it. Proceed only when `accepted` is true with
 `stageStatus.preset` clean and every new warning intended; otherwise return to
 step 4.
 
@@ -325,20 +327,25 @@ Then:
 - **`simulate_group`** when the edit is a grouping: it tallies whether the
   group forms for the deps you give it. Its `wouldForm: false` means "not with
   these updates alone".
-- **A custom manager** is proven by extraction against the real file.
-  `extract_deps` cannot run a `customType: regex` manager (it answers `regex is
-  not supported in the browser engine`; use it to see which built-in managers
-  claim the file). Run the `matchStrings` in node or Python, or
-  `LOG_LEVEL=debug renovate --dry-run=extract` in a clone; recipes in
-  `reference/custom-managers.md`. A typo in a group name (`datasoure=`)
-  extracts nothing and reports nothing.
+- **A custom manager** is proven by extraction against the real file. The same
+  goes for `managerFilePatterns`, `ignorePaths`, `includePaths` and
+  `enabledManagers`.
+  1. `run_config` the edited config.
+  2. `extract_deps` with that `runId`, the real file's path from the repository
+     root as `fileName` and its text as `content`. Read the rows,
+     `explanation`, `notes` and, when your manager did not run, `claims` and
+     `fileSelection`.
+  3. `simulate` on the same `runId` with the row's `dep` object.
+
+  This proves extraction, not the lookup or the write-back. Regexes run as
+  JavaScript `RegExp`: a note flags syntax that RE2 refuses, and Renovate will
+  not run it. A typo (`datasoure=`) loses rows, so check that every expected row
+  is there. Details: `reference/custom-managers.md`.
 - **`matchJsonata`**: `simulate` evaluates it with Renovate's own matcher over
   the config plus the dep fields you pass. `readFields` is always `[]`, so a
   field you left out gives a plain `no-match`, not `no-input`. Set every field
   the expression reads and run one control dependency that must match. A field
   that the dep schema refuses (`registryUrl`) cannot be proven this way; say so.
-  Values set by an earlier rule (`groupName`, overridden names) are not visible
-  in rcd at 45.44; Renovate does see them.
 - A `pinDigests: false` exemption is proven with `updateType: "pinDigest"`
   (`manager: "github-actions"`, `packageName: "Owner/repo"`), reading
   `pinDigests` in the result.
@@ -368,7 +375,7 @@ Reply in this order:
 4. The diff. Quote `matchStrings` exactly or point to the file. Never print a
    shortened config with placeholders.
 5. At most three lines on what was proven (Renovate version, dependency used),
-   what was not, and what to watch. A regex manager that was not run against the
+   what was not, and what to watch. A custom manager that was not run against the
    real file and a preset that could not be fetched belong here.
 
 State what is true for this config. Put counts in context ("734 rules: 1 yours,

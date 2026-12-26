@@ -45,10 +45,6 @@ quoting a number; items marked "reported" were not exercised live.
    - Each rule is matched against the config as changed by the rules before it,
      so `matchJsonata: ["groupName = 'x'"]` sees a `groupName` that an earlier
      rule set.
-   - rcd at 45.44 does neither: it applies the rules once and matches each rule
-     against the initial input. It reports the block value (`flattened.merged`)
-     where Renovate keeps the rule's value, and `no-match` where an earlier
-     rule supplies the value.
 6. A manager block (`npm: {…}`, `nuget: {…}`, `dockerfile: {…}`) is merged over
    the top level for that manager only, and for array options it **replaces**.
    `:ignoreModulesAndTests` uses this: its `nuget.ignorePaths` drops the
@@ -237,7 +233,7 @@ Two fixes:
 2. A rule that matches the package by name and sets `sourceUrl` to the exact URL
    in the preset (read it with `get_preset_node`). This works although the
    preset rules come earlier, because Renovate applies the rules twice (Merge
-   order 5). rcd at 45.44 applies them once and reports no match.
+   order 5).
 
 For Go modules from a module proxy, Renovate takes the source URL from the
 proxy's `Origin` field first, and only then from `?go-get=1`.
@@ -315,8 +311,8 @@ gates every branch in the config, single updates included.
     `matchUpdateTypes`.
 - To add a setting to an inherited group, write a later rule that sets only the
   new key: `extends: ["monorepo:x"]`, or
-  `matchJsonata: ["groupName = 'x monorepo'"]` (rcd at 45.44 shows `no-match`
-  for it, see Merge order 5). `matchGroupName` does not exist.
+  `matchJsonata: ["groupName = 'x monorepo'"]` (see Merge order 5).
+  `matchGroupName` does not exist.
 - Whether a group actually forms depends on the repository's pending updates;
   `simulate_group` answers it for the updates you supply and says so.
 - Which `executionMode: "branch"` tasks a grouped branch runs depends on the
@@ -719,10 +715,9 @@ lock files and artifacts, `postUpgradeTasks`, `bumpVersions`, commit.
 - `minimumReleaseAgeBehaviour` defaults to `timestamp-required`: a release
   without a timestamp stays pending forever. Debug line: `Marking N release(s)
   as pending, as they do not have a releaseTimestamp and we're running with
-  minimumReleaseAgeBehaviour=timestamp-required`. No timestamp: docker outside
-  Docker Hub, `java-version`, `rpm`, `deb`, `repology`, `git-tags`, `git-refs`,
-  terraform modules and providers outside registry.terraform.io and
-  registry.opentofu.org.
+  minimumReleaseAgeBehaviour=timestamp-required`. Many datasources have no
+  timestamps, or only from some registries: ask `get_datasource_facts`
+  (`releaseTimestamps` and its note) instead of answering from memory.
   - `timestamp-optional`, scoped to those packages, lets them through with NO
     wait. Say so in the reply.
   - To keep a real wait, define a `customDatasources` entry whose

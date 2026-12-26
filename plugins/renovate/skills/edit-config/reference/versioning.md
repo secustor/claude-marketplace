@@ -97,6 +97,7 @@ What is written:
 
 ## Prove it
 
-`simulate` shows that the rule sets the option, not which releases remain. Run
-the regex in node against real versions from the registry: the current one, the
-expected update, and one that must be dropped. Call the lookup itself unproven.
+`simulate` shows that the rule sets the option, not which releases remain. Call
+`check_versions` with real versions from the registry: the current one, the
+expected update, and one that must be dropped. It runs Renovate's own filter and
+shows the value Renovate would write. What the registry returns stays unproven.

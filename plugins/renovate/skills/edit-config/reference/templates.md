@@ -50,5 +50,7 @@ That page describes the latest release. For the user's version, read the same li
 in `https://github.com/renovatebot/renovate/blob/<version>/lib/util/template/index.ts`
 (`exposedConfigOptions`, `allowedFields`).
 
-Not every field has a value in every place. `simulate` does not render
-templates, so call the final text unproven until a PR exists.
+Not every field has a value in every place. Prove a template with `simulate`:
+`rendered.titles` holds the finished commit message and PR title,
+`rendered.prTable` the table in the PR, and `rendered.notes` names variables that
+do not exist. A `{field}` in the text is a value you must set on `dep`.

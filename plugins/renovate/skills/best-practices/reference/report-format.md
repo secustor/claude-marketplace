@@ -67,10 +67,10 @@ Resolved: <n> presets, <r> rules (<k> from this file, <r-k> from `<extends entry
   groups: mention them only where they answer the user's question.
 - **A finding you did not run a check for is a hypothesis.** Label it, and
   say which check would settle it. Four cases arrive as hypotheses by
-  construction: `matchJsonata` rules that read a field the simulated
-  dependency cannot carry, or a value that an earlier rule sets (`readFields`
-  is always `[]`, so the `no-match` does not tell you); presets that
-  failed to fetch (`accepted: true` beside `stageStatus.preset: error` says
+  construction: `matchJsonata` rules that read a field the simulated dependency
+  cannot carry (`readFields` is always `[]`, so the `no-match` does not tell
+  you); presets that failed to fetch (`accepted: true` beside
+  `stageStatus.preset: error` says
   nothing about that layer); repository settings and workflow triggers
   (required checks, rulesets, CODEOWNERS, `allow_auto_merge`, push-only
   workflows — `reference/automerge-gates.md` has the `gh` recipes); and
