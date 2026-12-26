@@ -227,6 +227,22 @@ report on). A recurring "falling back to creating a PR" warning with
 `automergeType: branch` is the missing bypass, or a bypass whose mode is
 `pull_request`.
 
+`Failed to add PR to the merge queue` with "Waiting on code owner review": look
+first for a classic branch protection next to the ruleset. Users report that the
+bypass mode `exempt` on the ruleset then helps. A bypass removes the review
+control for that bot; say so.
+
+## GitLab: merged before the pipeline exists
+
+With `platformAutomerge: true` (default) Renovate waits a short time for a
+pipeline after it creates the MR. If none has appeared, it still asks GitLab to
+merge "when the pipeline succeeds". GitLab decides what that means without a
+pipeline (GitLab behaviour, not verifiable in Renovate's source):
+
+- Turn on "Pipelines must succeed" in the project's merge request settings.
+- Or set `platformAutomerge: false`. Renovate then merges only during its own
+  runs, and only with a green branch status.
+
 ## CODEOWNERS carve-out
 
 With `require_code_owner_review` on and a catch-all line, every Renovate PR is

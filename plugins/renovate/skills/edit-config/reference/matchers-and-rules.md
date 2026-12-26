@@ -197,6 +197,15 @@ sub-path (`/.github/workflows/x.yml`, `/init`) survives only in
   "Owner/repo", depType: "action", currentValue: "v1", newValue: "v1",
   updateType: "pinDigest" }` and `keys: ["pinDigests"]`.
 
+### First-party packages and workflows
+
+| you want | write | not |
+| --- | --- | --- |
+| first-party exemption from `minimumReleaseAge` | one rule per identity (`matchSourceUrls`, a namespace, the serving registry via `matchJsonata: ["$matchRegexOrGlob(registryUrl, '<url>/**')"]` on >= 44.115.0), each `minimumReleaseAge: null` | one rule with every matcher (ANDed); `matchRegistryUrls` (matches any declared registry: Maven lists them all, so Maven Central packages are exempted too) |
+| exempt first-party GitHub Actions | `matchManagers: ["github-actions"]` + `matchPackageNames: ["Org/**"]` | a URL in `matchPackageNames` (never matches) |
+| keep a reusable workflow on a tag ref (OIDC) | `{ matchDepTypes: ["workflow"], pinDigests: false }` on >= 44.43.0 | `matchPackageNames: ["Org/*/.github/workflows/*"]` (names are `owner/repo`) |
+| same on < 44.43.0, or for one repo | `matchManagers: ["github-actions"]`, `matchPackageNames: ["Org/repo"]`, `pinDigests: false` | reverting SHAs before the rule merges (stops future pins only) |
+
 ### Fail-closed inputs
 
 A matcher whose field the dependency does not carry is a **non-match**, not a
@@ -219,8 +228,19 @@ When `sourceUrl` is missing because the package's own metadata lacks it (no
 the metadata at the publisher for packages you own. A name-based exception
 instead has to be added to every consumer and drifts as packages are added; the
 existing `matchSourceUrls` rule works once a release carries the field. For
-packages of others, set `sourceUrl` in a packageRule. It is a normal option, so
-an EARLIER rule can set it and a later `matchSourceUrls` rule then matches.
+packages of others, set `sourceUrl` in a packageRule.
+
+**A `monorepo:*` group does not form and the dependency has no `sourceUrl`.**
+Two fixes:
+
+1. Your own rule with `matchDatasources`, `matchPackageNames` and `groupName`.
+2. A rule that matches the package by name and sets `sourceUrl` to the exact URL
+   in the preset (read it with `get_preset_node`). This works although the
+   preset rules come earlier, because Renovate applies the rules twice (Merge
+   order 5). rcd at 45.44 applies them once and reports no match.
+
+For Go modules from a module proxy, Renovate takes the source URL from the
+proxy's `Origin` field first, and only then from `?go-get=1`.
 
 ## Rule-scoped versus update-type-scoped
 
@@ -372,6 +392,57 @@ gates every branch in the config, single updates included.
   descriptions, not something to copy (removed in 44.41 in favour of
   `overrideDescription`).
 
+## Replacements
+
+```json
+{
+  "packageRules": [
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["old/image"],
+      "replacementName": "new/image",
+      "replacementVersion": "2.0.0"
+    }
+  ]
+}
+```
+
+- `replacementName` and `replacementVersion` are literal and win over
+  `replacementNameTemplate` and `replacementVersionTemplate`. A template in the
+  literal field is accepted without a warning and written as text.
+- Renovate does not look up versions of the new package. "Replace with the
+  latest version" is not possible in one PR: replace with a known version, and
+  the next run updates it.
+- The version must be valid for the versioning of the dependency. A major-only
+  template gives `17` for docker but fails with `Invalid Version: 17` for cargo.
+  Render `x.y.z`.
+- `matchCurrentVersion` uses the same versioning. maven needs `(,2.0.0)`;
+  `<2.0.0` never matches there.
+- gradle, gomod and bun catalogs do not support replacements.
+- A replacement always gets its own branch.
+- `Skipping replacement of X with Y: replacement already exists in <file>`: the
+  new name is already in the same file. No option changes this.
+- To stop a wrong replacement that comes from a preset or the registry, disable
+  it with `matchUpdateTypes: ["replacement"]` and `enabled: false`.
+
+## Limits and schedules
+
+- **There is no quota per rule.** `prConcurrentLimit`, `branchConcurrentLimit`
+  and `prHourlyLimit` in a rule change only the threshold. Renovate compares it
+  with the count for the whole repository. Security updates have their own
+  count.
+- `prPriority` decides which PRs are created first.
+- In a grouped branch the lowest limit applies, but 0 or null on any member
+  makes the branch unlimited.
+- Independent quotas need separate Renovate runs with different `branchPrefix`,
+  `includePaths` and `dependencyDashboardTitle`.
+- There is no cooldown per dependency. Use a `schedule` in a rule, or
+  `matchCurrentAge`. That counts from the release date of the installed version,
+  not from the last update.
+- Cron: the minutes must be `*`, otherwise `has cron syntax, but doesn't have *
+  as minutes`. Day of month and day of week are ANDed: `* * 1-7,15-21 * 1` is
+  the first and third Monday.
+
 ## Which registry is queried
 
 - A non-empty `registryUrls` replaces everything: the default registry, the
@@ -483,6 +554,33 @@ lock files and artifacts, `postUpgradeTasks`, `bumpVersions`, commit.
   `gomodTidyAll`, `gomodUpdateImportPaths`), `npmDedupe`, `pnpmDedupe`,
   `yarnDedupeHighest` run inside the manager's own artifact update and need
   no `allowedCommands` entry.
+- **A changed file is missing in the PR.** Renovate commits the package file and
+  the artifacts its manager knows. For any other file use `postUpgradeTasks`
+  with at least one command. Afterwards Renovate commits every changed file that
+  matches `fileFilters`, including files that the manager's own install changed
+  earlier.
+  - If the install already makes the change, a command that does nothing is
+    enough. Otherwise run the generator and name its tools in `installTools`.
+  - The tasks run only when the branch already changes a package file or an
+    artifact.
+  - Self-hosted only: each command must match the global `allowedCommands`. The
+    patterns are plain regexes without `/` around them. On the
+    Mend-hosted app the user cannot set this in the repo: free plans run no
+    arbitrary commands, paid plans allow them in the Mend settings.
+
+  Example for `.yarnrc.yml` after a Yarn update, with
+  `allowedCommands: ["^echo commit yarnrc$"]` in the global config:
+
+  ```json
+  {
+    "matchDepTypes": ["packageManager"],
+    "matchDepNames": ["yarn"],
+    "postUpgradeTasks": {
+      "commands": ["echo commit yarnrc"],
+      "fileFilters": ["**/.yarnrc.yml"]
+    }
+  }
+  ```
 - Tools: `installTools: { node: {} }` names Containerbase tools (an unknown
   name is skipped with a WARN); the version comes from `constraints` on the
   same rule (`constraints: { node: "^22" }`), never from the `installTools`
@@ -594,6 +692,16 @@ lock files and artifacts, `postUpgradeTasks`, `bumpVersions`, commit.
   override until a fix landed on main (2026-08); on an older pin `strict`
   drops every crate release whose `rust_version` is not `1.70.x` — check
   `dist/modules/versioning/cargo/index.js` for `subset` before enabling it.
+- `constraintsFiltering: strict` filters only releases whose datasource returns
+  constraints (45.44.5): npm, pypi, packagist, crate, rubygems, dart,
+  jenkins-plugins, and go through a module proxy. For nuget, maven, docker and
+  the rest it does nothing, whatever the option docs list; use
+  `allowedVersions`.
+  - Python: a range such as `>=3.10` keeps only releases that declare exactly
+    the same range. Set `constraints: { "python": "3.10" }`.
+  - Go: Renovate reads the `go` directive itself. Modules with an older
+    directive stay, modules with a newer one are dropped.
+  - It also filters security updates, so it can block a fix.
 - `extractVersion` rewrites the release version *and* the value Renovate writes
   back. Using it to strip a suffix that the registry needs writes a
   non-existent version into the manifest; `versionCompatibility` is the option

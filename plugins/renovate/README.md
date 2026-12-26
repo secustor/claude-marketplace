@@ -38,7 +38,8 @@ the files say which thresholds are exact and what to re-resolve per pin.
 - `edit-config/reference/matchers-and-rules.md` — merge order, matcher
   semantics, fail-closed inputs, update-type blocks, `group:` presets in
   rules, grouping and `minimumGroupSize`, which registry is queried and
-  mirrors, how security updates override rules, the branch update order and
+  mirrors, replacements, limits and schedules, how security updates override
+  rules, the branch update order and
   `bumpVersions`, grouped `postUpgradeTasks` per version,
   `postUpgradeTasks` tools and `fileFilters`, the options that mislead.
 - `edit-config/reference/string-patterns.md` — exact string, minimatch glob or
@@ -46,7 +47,10 @@ the files say which thresholds are exact and what to re-resolve per pin.
   entries combine, a negation over a long list, a glob over a regex, and how
   to prove a rewrite is equivalent.
 - `edit-config/reference/versioning.md` — recipes for suffixed, dated and
-  prefixed versions, and how `allowedVersions` is parsed.
+  prefixed versions, how `allowedVersions` is parsed, and what `rangeStrategy`
+  does per manager.
+- `edit-config/reference/templates.md` — which option changes which text, for templated
+  options such as PR titles and commit messages.
 - `edit-config/reference/gotchas.md` — the verified "things that bite" list
   (merge index, update-type blocks, RE2, relative refs, `renovate/*`
   branches, `pinDigests: false` scope, version gates).
@@ -66,7 +70,8 @@ the files say which thresholds are exact and what to re-resolve per pin.
   `renovate/reconfigure` branch, dry-run recipes, and the required-check rules
   for repos that consume Renovate PRs.
 - `edit-config/reference/debugging.md` — `skipReason` before anything else,
-  a dependency that never gets a PR, a PR without release notes,
+  a dependency that never gets a PR, a PR without release notes, lookup
+  failures, failed or empty updates,
   debug-log recipes, the preset error message table, preset caching, rcd
   pitfalls, Renovate's commit statuses and artifact retries, why a PR did not
   automerge, `renovate/*` branch semantics, self-hosted runner notes, gating

@@ -63,8 +63,10 @@ No MCP: `npx -y @renovate-config-debugger/cli digest|validate|provenance|docs`.
 5. **Separate config from repo settings.** Required checks, rulesets and
    their bypass actors, merge queues, CODEOWNERS, `allow_auto_merge`,
    workflow triggers and the package manager's own cooldown decide whether
-   automerge merges and whether a red PR is even possible. None of that is in the config: report it under "Not
-   verified" with the `gh` recipe from `reference/automerge-gates.md`, or run
+   automerge merges and whether a red PR is even possible. On GitLab with the
+   default `platformAutomerge: true`, check that "Pipelines must succeed" is on;
+   otherwise an MR can merge before its pipeline exists. None of that is in the
+   config: report it under "Not verified" with the `gh` recipe from `reference/automerge-gates.md`, or run
    the recipe when the user has `gh` access to the repo.
 6. **Report** with `reference/report-format.md`. Severity first, one verdict
    sentence per finding, the evidence line (rule index as both repo and merged

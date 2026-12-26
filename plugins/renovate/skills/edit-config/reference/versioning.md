@@ -62,6 +62,39 @@ With the packaging-revision regex above, `<2.17.0-0` keeps `2.15.0-1`. `<2.17`
 does not match the regex, falls through to npm semver, and drops every release
 because `-1` is a pre-release there. Prefer `/^2\\.15\\./`.
 
+## rangeStrategy
+
+The default is `auto`, and each manager resolves it (45.44.5,
+`modules/manager/*/range.js`):
+
+| `auto` becomes | managers |
+| --- | --- |
+| `update-lockfile` | npm, bun, deno, composer, mix, cargo, paket, bundler, gemspec, poetry, mise, terraform |
+| `widen` | gleam, julia, haskell-cabal, puppet module dependencies; also npm, bun and deno `peerDependencies` and complex ranges (`a \|\| b`), mix complex ranges, composer ranges with ` \|\| ` and TYPO3 extensions, cargo ranges with `<` |
+| `replace` | pep621 and every manager not listed here |
+| `bump` | swift, conan |
+| `pin` | circleci |
+
+- nuget sets `rangeStrategy: "bump"` in its own manager block. That beats a
+  top-level `rangeStrategy`; use a rule or the `nuget` block.
+- nix ignores the option: `replace` if the input has a value, otherwise
+  `update-lockfile`.
+- `replace` gives no PR for a release inside the range. Set `update-lockfile` or
+  `bump`, or enable `lockFileMaintenance`.
+- With `bump` or `widen` for all managers, exact versions, errors or missing lock
+  file updates appear in some ecosystem. Always scope with `matchManagers`.
+- `rangeStrategy` cannot share a rule with `matchUpdateTypes`.
+
+What is written:
+
+| versioning | from | strategy | to |
+| --- | --- | --- | --- |
+| composer | `7.4.*`, release 7.4.23 | `bump` | `7.4.23` (exact) |
+| nuget | `17.*`, release 17.14.1 | `bump` | `17.1*` (looks wrong, but this is what 45.44.5 writes) |
+| terraform | `~> 4.69`, release 5.3.0 | `replace` | `~> 5.0` |
+| terraform | `~> 4.69`, release 5.3.0 | `widen` | fails |
+| terraform | `>= 4.69, < 5.0.0`, release 5.3.0 | `widen` | `>= 4.69, < 6.0.0` (keeps both majors) |
+
 ## Prove it
 
 `simulate` shows that the rule sets the option, not which releases remain. Run

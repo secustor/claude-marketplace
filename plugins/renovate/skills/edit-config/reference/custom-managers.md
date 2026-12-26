@@ -139,6 +139,39 @@ consumer's runner pins** — not in `latest`. Order of preference:
    for the same change, which conflicts once either merges. Use the built-in
    row (or disable that manager for the file) instead.
 
+   State the limit when you offer a custom manager: it edits only the matched
+   file. A lock file stays stale in that PR, and a frozen install fails.
+
+## Structured files: jsonata
+
+For JSON, YAML and TOML files a `jsonata` manager is easier to read than a
+regex:
+
+```json5
+{
+  customManagers: [
+    {
+      customType: "jsonata",
+      fileFormat: "yaml", // json, yaml or toml
+      managerFilePatterns: ["tools.yaml"],
+      matchStrings: ['tools.{ "depName": repo, "currentValue": version }'],
+      datasourceTemplate: "github-releases",
+    },
+  ],
+}
+```
+
+Against `tools: [{ repo: cli/cli, version: v2.0.0 }]` this gives
+`{ depName: cli/cli, currentValue: v2.0.0, datasource: github-releases }`. The
+result must contain, or a template must add, `depName`, `currentValue` and
+`datasource`.
+
+A jsonata manager knows the value but not its position. Renovate searches the
+file for the current value and checks the result by extracting again. When the
+version and the digest change together, it also needs `depName` as text in the
+file; without it the log says `Cannot find replaceString in current file
+content`. Use a regex manager in that case.
+
 ## Writing a regex manager
 
 Start from the upstream marker regex and change only the assignment tail. The
@@ -186,8 +219,19 @@ jqlang/jq, extractVersion: ^jq-(?<version>.+)$, currentValue: 1.7.1 }` (RE2
   error — the manager extracts nothing and logs at trace level.** Re-typing the
   marker regex by hand is where those typos come from.
 - `matchStringsStrategy`: `any` (default, each string independent), `recursive`
-  (each narrows the previous match), `combination` (all strings contribute
-  groups to one dependency).
+  (the next regex searches the FULL match of the previous one, not a capture
+  group; the groups of all levels are merged), `combination` (all matches in the
+  file contribute groups to ONE dependency).
+- The default registries of the datasource apply. `maven` means Maven Central
+  only: androidx also needs `https://maven.google.com`. `rpm` has no default and
+  needs the URL of the repository with its `repodata`.
+- A commit SHA with a version comment: capture both in one match and use
+  `github-tags`:
+  `ref: (?<currentDigest>[a-f0-9]{40}) # (?<currentValue>v\\S+)`.
+- A Maven property that overrides the version of a remote parent is not
+  extracted. Import the BOM, or extend `customManagers:mavenPropertyVersions` and
+  put `<!-- renovate: depName=group:artifact -->` on the line above. The property
+  name must end in `.version`, and the file must be a `pom.xml`.
 - Several keys in any order inside one match need lookahead, which RE2 refuses
   (`invalid perl operator: (?=`). The only workaround is one `matchStrings`
   entry per key ordering — a Cargo `package` / `git` / `tag` inline table takes
@@ -206,10 +250,12 @@ jqlang/jq, extractVersion: ^jq-(?<version>.+)$, currentValue: 1.7.1 }` (RE2
   so the repo must run on a self-hosted runner that does.
 - `autoReplaceStringTemplate` when the value to rewrite is not just the
   version (`{{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}`).
-  Auto-replace searches the file for `replaceString` (else `currentValue`); a
-  miss logs at INFO and returns the file unchanged, so the run produces a
-  **branch / PR with no diff**. An empty PR after a regex-manager change means
-  the template or the replace key does not reproduce what is in the file.
+  Without a template Renovate replaces every occurrence of `currentValue`
+  inside the match, and nothing outside it. A text that is not found logs
+  `Cannot find replaceString in current file content` at INFO and leaves the
+  file unchanged, so no PR appears unless the branch has other changes. A
+  template that does not produce what the regex reads ends in `Value is not
+  updated` and `update-failure` (`debugging.md`, "Failed or empty updates").
 - Rules targeting these deps use `matchManagers: ["custom.regex"]`.
 - `customManagers` is `mergeable: true`: a repo's array is appended to the
   preset's, not swapped in.
@@ -271,5 +317,5 @@ see which rules apply (`matchManagers: ["custom.regex"]`, grouping,
 automerge). If a lookup step is involved (`extractVersion`,
 `versionCompatibility`), remember `extractVersion` rewrites the version
 Renovate *writes back*; it cannot strip a suffix the registry needs. A regex
-manager can extract correctly and still open an empty PR — see
+manager can extract correctly and still fail to write the update — see
 `autoReplaceStringTemplate` above.
